@@ -1,3 +1,5 @@
 -r requirements.txt
+-r requirements-rvc.txt
+-r requirements-rvc-cuda.txt
 pyinstaller>=6.17,<7.0
 pyinstaller-hooks-contrib>=2025.0

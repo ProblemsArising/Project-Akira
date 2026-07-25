@@ -23,10 +23,12 @@ Restart PowerShell after installation if `ISCC.exe` is not detected immediately.
 
 ## Build the installer
 
-From the repository root and the normal Python 3.10 virtual environment:
+From the repository root and the normal Python 3.10 virtual environment, install the full v0.6 release dependencies first. Pip 24.0 is required while resolving the legacy Fairseq/OmegaConf metadata used by internal RVC:
 
 ```powershell
-python build_installer.py --version 0.3.0
+python -m pip install pip==24.0
+python -m pip install -r requirements-build.txt
+python build_installer.py --version 0.6.0
 ```
 
 The script:
@@ -37,7 +39,7 @@ The script:
 4. Produces a single distributable installer:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.3.0.exe
+dist\installer\ProjectAkira-Setup-0.6.0.exe
 ```
 
 The build remains unsigned until a Windows code-signing certificate is added.
@@ -48,13 +50,13 @@ Windows SmartScreen or antivirus reputation warnings are therefore possible.
 Reuse a PyInstaller build that was already manually tested:
 
 ```powershell
-python build_installer.py --version 0.3.0 --skip-app-build
+python build_installer.py --version 0.6.0 --skip-app-build
 ```
 
 Create a diagnostic installer containing the console build:
 
 ```powershell
-python build_installer.py --version 0.3.0 --console
+python build_installer.py --version 0.6.0 --console
 ```
 
 Point to a nonstandard compiler location:
@@ -68,19 +70,20 @@ python build_installer.py --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
 ## Manual release test
 
 Test the generated installer on Windows in this order:
-
 1. Install without changing the default folder.
 2. Confirm the Start-menu shortcut launches Project Akira.
 3. Confirm the optional desktop shortcut works when selected.
 4. Test chat, settings, history, microphone, Whisper, TTS, tray, and avatar.
-5. Enable **Launch on startup**, restart Akira, and confirm the registered
+5. Put a trusted `.pth` RVC model and optional `.index` file in the Audio page's displayed voice-model directory. Refresh, select, enable, and restart when prompted.
+6. Confirm the first converted reply downloads or loads the HuBERT/RMVPE support checkpoints, plays through the selected output, responds to Tune and Output gain, and drives final-waveform lip sync.
+7. Disable RVC and confirm ordinary pyttsx3 speech still works.
+8. Enable **Launch on startup**, restart Akira, and confirm the registered
    command points to the installed executable.
-6. Run the same installer again and confirm it upgrades the existing installation.
-7. Uninstall from Windows **Installed apps**.
-8. Confirm the application folder and startup registry entry are removed.
-9. Confirm `%LOCALAPPDATA%\Project Akira\Data` remains intact so settings,
-   history, personalities, and memory survive reinstalling.
-
+9. Run the same installer again and confirm it upgrades the existing installation.
+10. Uninstall from Windows **Installed apps**.
+11. Confirm the application folder and startup registry entry are removed.
+12. Confirm `%LOCALAPPDATA%\Project Akira\Data` remains intact so settings,
+    history, personalities, and memory survive reinstalling.
 User data is deliberately not removed by uninstall. It can be deleted manually
 when a complete reset is desired.
 
@@ -89,7 +92,7 @@ when a complete reset is desired.
 Inno Setup also supports unattended installation:
 
 ```powershell
-.\ProjectAkira-Setup-0.3.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+.\ProjectAkira-Setup-0.6.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 The application is not automatically launched after a silent install.
