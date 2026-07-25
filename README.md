@@ -10,7 +10,7 @@
 Akira combines a FastAPI backend, browser-based interface, native desktop windows, local speech transcription, text-to-speech, managed llama.cpp inference, and optional Discord and VMC integration in one application.
 
 > [!NOTE]
-> Version 0.5 completes the **Built-in LLM** milestone. Project Akira can now install and manage its own llama.cpp runtime and GGUF model configuration, so LM Studio remains supported but is no longer required. The next milestone is **v0.6 — Built-in Voice Conversion**.
+> Version 0.6 completes the **Built-in Voice Conversion** milestone. Project Akira now converts local TTS through an in-process RVC model, plays the final audio directly, and drives avatar lip sync from the converted waveform without requiring VB-CABLE or an external voice changer. The next milestone is **v0.7 — Minecraft Integration**.
 
 ## Highlights
 
@@ -45,6 +45,8 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 - Selectable input and output devices
 - Local `pyttsx3` text-to-speech
 - In-process TTS-to-RVC conversion with direct playback to the selected output device
+- Local RVC voice-model discovery and selection from the Audio page
+- Tune control from -48 to +48 semitones and post-conversion output gain
 - Final-waveform lip sync for converted speech
 - No VB-CABLE or external voice-changer application required
 - Independent controls for listening, transcription, and spoken replies
@@ -53,7 +55,7 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 
 - Embedded VRM 0.x and VRM 1.0 renderer
 - Persistent local VRM model selection
-- Text-estimated mouth visemes and reply-driven expressions
+- Final-waveform mouth animation for converted speech with a text-estimated fallback for direct TTS
 - Procedural breathing, idle movement, and emotion-driven poses
 - Optional transparent always-on-top Windows overlay
 - Embedded, combined, VMC-only, and disabled output modes
@@ -97,7 +99,7 @@ Run the installer and launch **Project Akira** from the Start menu or the option
 
 An NVIDIA GPU is optional. Project Akira can install a CUDA runtime for supported NVIDIA systems, a Vulkan runtime for compatible GPUs, or a CPU-only fallback. Actual model capacity and speed depend on the selected GGUF, context size, available memory, drivers, and other running applications.
 
-Language models are not bundled with the installer.
+Language models, RVC voice models, and RVC support checkpoints are not bundled with the installer. The first converted reply may download HuBERT and RMVPE support files when custom paths are not configured.
 
 ### Source development
 
@@ -137,6 +139,19 @@ The managed runtime is installed separately from Project Akira, validated with `
 4. Test and save the selection.
 
 After configuring a model, open **Audio** to choose microphone and output devices. Personality, speech, avatar, memory, startup, and other behavior can be adjusted under **Settings**. Voice, avatar, Discord, VMC, and speech output can each be disabled independently.
+
+### Built-in voice conversion (optional)
+
+1. Open **Audio** and copy a trusted `.pth` RVC model, plus its optional `.index` file, into the displayed voice-model directory.
+2. Select **Refresh models**, choose the voice, and enable RVC.
+3. Set **Tune** in semitones and adjust **Output gain** as needed. A tune of `+12` raises the converted voice by one octave.
+4. Save the selection and restart Project Akira when prompted.
+5. Send a spoken reply. The first conversion can take longer while the RVC model and support checkpoints load; later replies reuse the loaded model.
+
+> [!WARNING]
+> The pinned RVC/Fairseq stack uses legacy PyTorch checkpoint loading. Only use `.pth` and `.pt` files from sources you trust, because malicious pickle-based checkpoints can execute code when loaded.
+
+See [Voice-model selection](docs/voice_models.md) and [Internal RVC inference](docs/rvc_inference.md) for model layout, runtime installation, and troubleshooting.
 
 ## Managed llama.cpp details
 
@@ -185,6 +200,14 @@ py -3.10 -m venv .venv
 
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+```
+
+To enable internal RVC in a source checkout, use pip 24.0 for the legacy Fairseq dependency metadata, then install the optional runtime. NVIDIA users can replace the CPU PyTorch wheels with the pinned CUDA 12.8 build:
+
+```powershell
+python -m pip install pip==24.0
+python -m pip install -r requirements-rvc.txt
+python -m pip install --force-reinstall -r requirements-rvc-cuda.txt
 ```
 
 Launch the desktop application:
@@ -247,9 +270,10 @@ python -m unittest tests.test_conversation -v
 
 ## Build the Windows application
 
-Install the build dependencies:
+Install the release build dependencies. The v0.6 Windows package includes the RVC runtime, so keep pip at 24.0 while resolving the pinned Fairseq stack:
 
 ```powershell
+python -m pip install pip==24.0
 python -m pip install -r requirements-build.txt
 ```
 
@@ -276,19 +300,19 @@ dist\ProjectAkira
 Install Inno Setup 7, then run:
 
 ```powershell
-python build_installer.py --version 0.5.0
+python build_installer.py --version 0.6.0
 ```
 
 The installer is written to:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.5.0.exe
+dist\installer\ProjectAkira-Setup-0.6.0.exe
 ```
 
 To package an already tested PyInstaller distribution:
 
 ```powershell
-python build_installer.py --version 0.5.0 --skip-app-build
+python build_installer.py --version 0.6.0 --skip-app-build
 ```
 
 Detailed technical notes are available under [`docs`](docs/), including:
@@ -301,6 +325,7 @@ Detailed technical notes are available under [`docs`](docs/), including:
 - [Avatar output backends](docs/avatar_output_backends.md)
 - [Audio devices](docs/audio_devices.md)
 - [Internal RVC inference and direct playback](docs/rvc_inference.md)
+- [Voice-model selection and controls](docs/voice_models.md)
 - [Windows installer](docs/windows_installer.md)
 
 ## Project structure
@@ -333,8 +358,8 @@ Project-Akira/
 | v0.3 | Desktop application | Complete |
 | v0.4 | Built-in avatar | Complete |
 | v0.5 | Built-in LLM | Complete |
-| v0.6 | Built-in voice conversion | Next |
-| v0.7 | Minecraft integration | Planned |
+| v0.6 | Built-in voice conversion | Complete |
+| v0.7 | Minecraft integration | Next |
 
 Development is tracked through [GitHub issues](https://github.com/ProblemsArising/Project-Akira/issues) and [milestones](https://github.com/ProblemsArising/Project-Akira/milestones).
 
@@ -344,7 +369,9 @@ Development is tracked through [GitHub issues](https://github.com/ProblemsArisin
 - The Windows installer is currently unsigned.
 - Language models are not bundled and may require substantial storage, RAM, or VRAM.
 - Managed runtime and model performance depends heavily on local hardware and drivers.
-- Voice-model discovery and selection are not yet exposed in the WebUI; until that selector lands, internal RVC must be configured through the Python API.
+- Voice models and RVC support checkpoints are not bundled; users must provide a trusted voice model, and the first conversion may need internet access for support-file downloads.
+- Internal RVC has a large runtime footprint because it includes PyTorch, Fairseq, FAISS, and CUDA libraries in the Windows release.
+- Legacy RVC checkpoints use pickle-compatible loading and must come from trusted sources.
 - Generic OpenAI-compatible servers do not expose all LM Studio or managed llama.cpp model-management and reasoning controls.
 - The transparent avatar overlay is display-only and intentionally uses a fixed-size interaction model.
 

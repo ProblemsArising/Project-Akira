@@ -34,6 +34,25 @@ datas += optional_collect(copy_metadata, "pywebview")
 datas += optional_collect(copy_metadata, "faster-whisper")
 datas += optional_collect(copy_metadata, "ctranslate2")
 
+
+# Internal RVC is imported through importlib only when enabled, so PyInstaller
+# cannot discover its runtime or metadata from the normal static import graph.
+for distribution in (
+    "infer-rvc-python",
+    "torch",
+    "torchaudio",
+    "fairseq",
+    "faiss-cpu",
+    "librosa",
+    "torchcrepe",
+    "praat-parselmouth",
+    "pyworld",
+    "soundfile",
+    "omegaconf",
+    "hydra-core",
+):
+    datas += optional_collect(copy_metadata, distribution)
+
 binaries = []
 for package in (
     "ctranslate2",
@@ -41,7 +60,15 @@ for package in (
     "nvidia.cudnn",
     "nvidia.cuda_runtime",
     "av",
-):
+
+    # Native libraries used by the optional in-process RVC runtime.
+    "torch",
+    "torchaudio",
+    "faiss",
+    "parselmouth",
+    "pyworld",
+    "soundfile",
+    "llvmlite",):
     binaries += optional_collect(collect_dynamic_libs, package)
 
 hiddenimports = [
@@ -69,7 +96,16 @@ for package in (
     "huggingface_hub",
     "tokenizers",
     "pythonosc",
-):
+
+    # RVC and Fairseq contain conditional and function-local imports that are
+    # invisible to PyInstaller unless their submodules are collected explicitly.
+    "infer_rvc_python",
+    "fairseq",
+    "hydra",
+    "omegaconf",
+    "torchcrepe",
+    "librosa",
+    "numba",):
     hiddenimports += optional_collect(collect_submodules, package)
 
 # pywebview can see multiple optional GUI toolkits in a developer environment.

@@ -60,6 +60,14 @@ class PackagingFileTests(unittest.TestCase):
         self.assertIn('ROOT / "web"', spec)
         self.assertIn('"app.api"', spec)
         self.assertIn("collect_dynamic_libs", spec)
+        self.assertIn('"infer_rvc_python"', spec)
+        self.assertIn('"fairseq"', spec)
+        self.assertIn('"torch"', spec)
+        build_requirements = (root / "requirements-build.txt").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("-r requirements-rvc.txt", build_requirements)
+        self.assertIn("-r requirements-rvc-cuda.txt", build_requirements)
         self.assertIn("PyInstaller", build_script)
         self.assertIn("BUILD_INFO.json", build_script)
 
