@@ -39,3 +39,8 @@ data/avatar/
 data/runtimes/llama.cpp/
 
 /data/models/
+
+# Local RVC voice models
+data/voice_models/
+hubert_base.pt
+rmvpe.pt

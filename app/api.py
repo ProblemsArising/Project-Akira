@@ -81,6 +81,12 @@ from app.personalities import (
     get_personality_store,
 )
 from app.startup import StartupRegistrationError, get_startup_manager
+from app.voice_models import (
+    VoiceModelInfo,
+    VoiceModelNotFoundError,
+    VoiceModelStore,
+    VoiceModelValidationError,
+)
 from app.discord_api import register_discord_routes
 from app.discord_settings import get_discord_settings_controller
 from config.settings import get_settings, reset_settings, update_settings
@@ -92,6 +98,7 @@ SETTINGS_WEB_ROOT = resource_path("web", "settings")
 HISTORY_WEB_ROOT = resource_path("web", "history")
 PERSONALITIES_WEB_ROOT = resource_path("web", "personalities")
 AUDIO_WEB_ROOT = resource_path("web", "audio")
+VOICE_MODELS_WEB_ROOT = resource_path("web", "voice_models")
 MODELS_WEB_ROOT = resource_path("web", "models")
 MODEL_DOWNLOADS_WEB_ROOT = resource_path("web", "model_downloads")
 HARDWARE_PRESETS_WEB_ROOT = resource_path("web", "hardware_presets")
@@ -698,6 +705,42 @@ class AudioDeviceListResponse(StrictModel):
     devices: list[AudioDeviceResponse]
 
 
+class VoiceModelResponse(StrictModel):
+    id: str
+    name: str
+    filename: str
+    model_path: str
+    model_size_bytes: int
+    index_path: str | None
+    index_size_bytes: int | None
+    active: bool
+
+
+class VoiceModelListResponse(StrictModel):
+    directory: str
+    enabled: bool
+    selected_id: str | None
+    pitch_shift: int
+    output_gain: float
+    models: list[VoiceModelResponse]
+
+
+class VoiceModelSelectionRequest(StrictModel):
+    model_id: str = Field(min_length=1, max_length=2_000)
+    enabled: bool = True
+    pitch_shift: int | None = Field(default=None, ge=-48, le=48)
+    output_gain: float | None = Field(default=None, ge=0.0, le=4.0)
+
+
+class VoiceModelSelectionResponse(StrictModel):
+    enabled: bool
+    selected_id: str | None
+    pitch_shift: int
+    output_gain: float
+    model: VoiceModelResponse | None
+    restart_required: bool
+
+
 class PersonalityPresetResponse(StrictModel):
     id: str
     name: str
@@ -744,6 +787,10 @@ def _avatar_model_response(model: AvatarModelInfo) -> AvatarModelResponse:
 
 def _model_info_response(model: ModelInfo) -> ModelInfoResponse:
     return ModelInfoResponse(**model.to_dict())
+
+
+def _voice_model_response(model: VoiceModelInfo) -> VoiceModelResponse:
+    return VoiceModelResponse(**model.to_dict())
 
 
 def _model_discovery_response(discovery: ModelDiscovery) -> ModelDiscoveryResponse:
@@ -1049,6 +1096,11 @@ def create_app(
         name="audio-static",
     )
     application.mount(
+        "/static/voice-models",
+        StaticFiles(directory=VOICE_MODELS_WEB_ROOT),
+        name="voice-models-static",
+    )
+    application.mount(
         "/static/models",
         StaticFiles(directory=MODELS_WEB_ROOT),
         name="models-static",
@@ -1116,12 +1168,62 @@ def create_app(
         )
 
     @application.get("/audio", include_in_schema=False)
-    def audio_calibration_page() -> FileResponse:
-        """Serve the local microphone calibration interface."""
+    def audio_calibration_page() -> HTMLResponse:
+        """Serve calibration with the local RVC voice-model selector."""
 
-        return FileResponse(
-            AUDIO_WEB_ROOT / "index.html",
-            media_type="text/html",
+        page = (AUDIO_WEB_ROOT / "index.html").read_text(encoding="utf-8")
+        page = page.replace(
+            "</head>",
+            '  <link rel="stylesheet" href="/static/voice-models/styles.css">\n</head>',
+            1,
+        )
+        panel = """
+<section class="voice-model-card" id="voiceModelPanel" aria-labelledby="voiceModelTitle">
+  <header>
+    <div>
+      <p class="eyebrow">Built-in voice conversion</p>
+      <h2 id="voiceModelTitle">RVC voice model</h2>
+    </div>
+    <button type="button" id="voiceModelRefresh">Refresh models</button>
+  </header>
+  <p>Place a <code>.pth</code> model and optional <code>.index</code> file in:</p>
+  <code class="voice-model-directory" id="voiceModelDirectory">Loading…</code>
+  <div class="voice-model-grid">
+    <label>Voice model
+      <select id="voiceModelSelect" aria-label="Voice model"></select>
+    </label>
+    <label class="voice-model-toggle">
+      <input type="checkbox" id="voiceModelEnabled">
+      Enable RVC
+    </label>
+  </div>
+  <div class="voice-model-controls">
+    <label class="voice-model-control" for="voiceModelTune">
+      <span>Tune <output id="voiceModelTuneValue">0 semitones</output></span>
+      <input id="voiceModelTune" type="range" min="-48" max="48" step="1" value="0">
+      <small>Pitch shift in semitones. +12 raises the converted voice by one octave.</small>
+    </label>
+    <label class="voice-model-control" for="voiceModelOutputGain">
+      <span>Output gain <output id="voiceModelOutputGainValue">1.00×</output></span>
+      <input id="voiceModelOutputGain" type="range" min="0" max="4" step="0.05" value="1">
+      <small>Post-conversion volume multiplier. Values above 1.00× can clip loud audio.</small>
+    </label>
+  </div>
+  <div class="voice-model-actions">
+    <p class="voice-model-status" id="voiceModelStatus" role="status">Loading voice models…</p>
+    <button type="button" id="voiceModelSave">Save voice model</button>
+  </div>
+</section>
+"""
+        marker = "</main>" if "</main>" in page else "</body>"
+        page = page.replace(marker, panel + "\n" + marker, 1)
+        page = page.replace(
+            "</body>",
+            '  <script src="/static/voice-models/app.js"></script>\n</body>',
+            1,
+        )
+        return HTMLResponse(
+            page,
             headers={"Cache-Control": "no-store"},
         )
 
@@ -2482,6 +2584,103 @@ def create_app(
         return Response(status_code=204)
 
     @application.get(
+        "/api/voice-models",
+        response_model=VoiceModelListResponse,
+        tags=["audio"],
+    )
+    def list_voice_models() -> VoiceModelListResponse:
+        store = VoiceModelStore()
+        models = store.list_models()
+        settings = get_settings().rvc
+        return VoiceModelListResponse(
+            directory=str(store.ensure_directory()),
+            enabled=settings.enabled,
+            selected_id=store.selected_id(),
+            pitch_shift=settings.pitch_shift,
+            output_gain=settings.output_gain,
+            models=[_voice_model_response(model) for model in models],
+        )
+
+    @application.post(
+        "/api/voice-models/select",
+        response_model=VoiceModelSelectionResponse,
+        tags=["audio"],
+    )
+    def select_voice_model(
+        request: VoiceModelSelectionRequest,
+        active_runtime: BackendRuntime = Depends(_get_runtime),
+    ) -> VoiceModelSelectionResponse:
+        store = VoiceModelStore()
+        try:
+            updated, model = store.select(
+                request.model_id,
+                enabled=request.enabled,
+                pitch_shift=request.pitch_shift,
+                output_gain=request.output_gain,
+            )
+        except VoiceModelNotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except VoiceModelValidationError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+        restart_required = active_runtime.service_loaded
+        active_runtime.events.publish(
+            "voice_model.changed",
+            {
+                "enabled": updated.rvc.enabled,
+                "selected_id": model.id,
+                "pitch_shift": updated.rvc.pitch_shift,
+                "output_gain": updated.rvc.output_gain,
+                "restart_required": restart_required,
+            },
+        )
+        return VoiceModelSelectionResponse(
+            enabled=updated.rvc.enabled,
+            selected_id=model.id,
+            pitch_shift=updated.rvc.pitch_shift,
+            output_gain=updated.rvc.output_gain,
+            model=_voice_model_response(model),
+            restart_required=restart_required,
+        )
+
+    @application.post(
+        "/api/voice-models/disable",
+        response_model=VoiceModelSelectionResponse,
+        tags=["audio"],
+    )
+    def disable_voice_model(
+        active_runtime: BackendRuntime = Depends(_get_runtime),
+    ) -> VoiceModelSelectionResponse:
+        store = VoiceModelStore()
+        updated = store.disable()
+        selected_id = store.selected_id()
+        selected = None
+        if selected_id is not None:
+            try:
+                selected = _voice_model_response(store.get(selected_id))
+            except (VoiceModelNotFoundError, VoiceModelValidationError):
+                selected = None
+        restart_required = active_runtime.service_loaded
+        active_runtime.events.publish(
+            "voice_model.changed",
+            {
+                "enabled": False,
+                "selected_id": selected_id,
+                "pitch_shift": updated.rvc.pitch_shift,
+                "output_gain": updated.rvc.output_gain,
+                "restart_required": restart_required,
+            },
+        )
+        return VoiceModelSelectionResponse(
+            enabled=updated.rvc.enabled,
+            selected_id=selected_id,
+            pitch_shift=updated.rvc.pitch_shift,
+            output_gain=updated.rvc.output_gain,
+            model=selected,
+            restart_required=restart_required,
+        )
+
+    @application.get(
         "/api/audio/devices",
         response_model=AudioDeviceListResponse,
         tags=["audio"],
@@ -2797,6 +2996,7 @@ def create_app(
             "stt",
             "audio",
             "tts",
+            "rvc",
             "avatar",
             "memory",
         ]

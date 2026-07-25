@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
+import os
 from pathlib import Path
 from threading import RLock
 from typing import Any, Callable
@@ -11,6 +13,47 @@ from typing import Any, Callable
 import numpy as np
 
 from audio.tts import SynthesizedAudio
+
+
+_TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD = "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"
+_TORCH_FORCE_WEIGHTS_ONLY_LOAD = "TORCH_FORCE_WEIGHTS_ONLY_LOAD"
+_TRUE_ENV_VALUES = frozenset({"1", "y", "yes", "true"})
+_CHECKPOINT_LOAD_LOCK = RLock()
+
+
+def _environment_flag_enabled(name: str) -> bool:
+    return os.environ.get(name, "").strip().casefold() in _TRUE_ENV_VALUES
+
+
+@contextmanager
+def _trusted_legacy_checkpoint_loading():
+    """Temporarily enable legacy pickle loading for the old RVC stack.
+
+    PyTorch 2.6 changed ``torch.load`` to ``weights_only=True`` by default.
+    ``infer-rvc-python==1.2.0`` and ``fairseq==0.12.2`` do not pass that
+    argument and their HuBERT checkpoint contains Fairseq Python objects.
+    PyTorch provides this environment variable for call sites that cannot be
+    updated directly. The setting is process-global, so keep the compatibility
+    window serialized and as small as possible.
+    """
+
+    if _environment_flag_enabled(_TORCH_FORCE_WEIGHTS_ONLY_LOAD):
+        raise RVCConfigurationError(
+            "RVC cannot load legacy checkpoints while "
+            "TORCH_FORCE_WEIGHTS_ONLY_LOAD is enabled. Remove that environment "
+            "variable only when every selected RVC checkpoint is trusted."
+        )
+
+    with _CHECKPOINT_LOAD_LOCK:
+        previous = os.environ.get(_TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD)
+        os.environ[_TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD] = "1"
+        try:
+            yield
+        finally:
+            if previous is None:
+                os.environ.pop(_TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD, None)
+            else:
+                os.environ[_TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD] = previous
 
 
 class RVCError(RuntimeError):
@@ -38,6 +81,7 @@ class RVCModelConfig:
     only_cpu: bool = False
     pitch_algorithm: str = "rmvpe+"
     pitch_shift: int = 0
+    output_gain: float = 1.0
     index_influence: float = 0.66
     median_filter_radius: int = 3
     envelope_ratio: float = 0.25
@@ -64,6 +108,9 @@ class RVCModelConfig:
             raise RVCConfigurationError("pitch_algorithm cannot be blank.")
 
         pitch_shift = int(self.pitch_shift)
+        output_gain = float(self.output_gain)
+        if not 0.0 <= output_gain <= 4.0:
+            raise RVCConfigurationError("output_gain must be between 0.0 and 4.0.")
         median_filter_radius = int(self.median_filter_radius)
         if median_filter_radius < 0:
             raise RVCConfigurationError("median_filter_radius cannot be negative.")
@@ -84,6 +131,7 @@ class RVCModelConfig:
         object.__setattr__(self, "only_cpu", bool(self.only_cpu))
         object.__setattr__(self, "pitch_algorithm", pitch_algorithm)
         object.__setattr__(self, "pitch_shift", pitch_shift)
+        object.__setattr__(self, "output_gain", output_gain)
         object.__setattr__(self, "index_influence", index_influence)
         object.__setattr__(self, "median_filter_radius", median_filter_radius)
         object.__setattr__(self, "envelope_ratio", envelope_ratio)
@@ -158,7 +206,7 @@ class RVCConverter:
 
         input_audio = _to_mono_pcm16(audio)
 
-        with self._lock:
+        with self._lock, _trusted_legacy_checkpoint_loading():
             loader = self._ensure_loaded()
             try:
                 result = loader.generate_from_cache(
@@ -177,9 +225,19 @@ class RVCConverter:
 
         converted, sample_rate = result
         try:
-            return SynthesizedAudio(
+            converted_audio = SynthesizedAudio(
                 samples=np.asarray(converted),
                 sample_rate=int(sample_rate),
+            )
+            if self.config.output_gain == 1.0:
+                return converted_audio
+            return SynthesizedAudio(
+                samples=np.clip(
+                    converted_audio.samples * self.config.output_gain,
+                    -1.0,
+                    1.0,
+                ),
+                sample_rate=converted_audio.sample_rate,
             )
         except (TypeError, ValueError) as error:
             raise RVCInferenceError(f"RVC backend returned invalid audio: {error}") from error

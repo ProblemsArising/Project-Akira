@@ -48,6 +48,15 @@ Microsoft C++ build tools on Windows. Keeping it optional means normal Akira
 installs and unit tests do not import PyTorch or load voice models unless voice
 conversion is enabled.
 
+The pinned RVC wrapper and Fairseq use legacy pickled checkpoints. PyTorch 2.6
+and newer default to restricted `weights_only=True` loading, which rejects the
+Fairseq objects stored in `hubert_base.pt`. During RVC model loading and
+inference, Akira temporarily enables PyTorch's documented
+`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` compatibility behavior, then restores the
+previous environment value. This permits Python pickle execution, so only place
+`.pth` or `.pt` checkpoints from sources you trust in Akira's model paths.
+
+
 ## No virtual audio device required
 
 The internal path is:
