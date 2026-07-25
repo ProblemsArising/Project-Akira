@@ -139,6 +139,23 @@ class TTSSettings:
 
 
 @dataclass
+class RVCSettings:
+    enabled: bool = False
+    model_path: str = ""
+    index_path: str = ""
+    only_cpu: bool = False
+    pitch_algorithm: str = "rmvpe+"
+    pitch_shift: int = 0
+    output_gain: float = 1.0
+    index_influence: float = 0.66
+    median_filter_radius: int = 3
+    envelope_ratio: float = 0.25
+    consonant_protection: float = 0.33
+    hubert_path: str = ""
+    rmvpe_path: str = ""
+
+
+@dataclass
 class AvatarSettings:
     enabled: bool = True
     backend: str = "embedded"
@@ -210,6 +227,7 @@ class AppSettings:
     stt: STTSettings = field(default_factory=STTSettings)
     audio: AudioSettings = field(default_factory=AudioSettings)
     tts: TTSSettings = field(default_factory=TTSSettings)
+    rvc: RVCSettings = field(default_factory=RVCSettings)
     avatar: AvatarSettings = field(default_factory=AvatarSettings)
     memory: MemorySettings = field(default_factory=MemorySettings)
 
@@ -324,6 +342,7 @@ def _from_dict(data: Any) -> AppSettings:
         stt=_dataclass_from_mapping(STTSettings, data.get("stt")),
         audio=_dataclass_from_mapping(AudioSettings, data.get("audio")),
         tts=_dataclass_from_mapping(TTSSettings, data.get("tts")),
+        rvc=_dataclass_from_mapping(RVCSettings, data.get("rvc")),
         avatar=_dataclass_from_mapping(AvatarSettings, data.get("avatar")),
         memory=_dataclass_from_mapping(MemorySettings, data.get("memory")),
     )

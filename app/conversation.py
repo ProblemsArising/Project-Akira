@@ -55,6 +55,41 @@ def _reply_expression_metadata(text: str) -> dict[str, object]:
         return {"preset": "soft", "score": 0}
 
 
+def _create_rvc_converter(settings: Any) -> Any | None:
+    """Build the selected converter without importing RVC when disabled."""
+
+    rvc = settings.rvc
+    if not rvc.enabled:
+        return None
+
+    model_path = str(rvc.model_path or "").strip()
+    if not model_path:
+        raise RuntimeError(
+            "RVC voice conversion is enabled but no voice model is selected. "
+            "Choose a model on the Audio page or disable voice conversion."
+        )
+
+    from audio.rvc import RVCConverter, RVCModelConfig
+
+    config = RVCModelConfig(
+        model_path=model_path,
+        index_path=str(rvc.index_path or "").strip() or None,
+        only_cpu=rvc.only_cpu,
+        pitch_algorithm=rvc.pitch_algorithm,
+        pitch_shift=rvc.pitch_shift,
+        output_gain=rvc.output_gain,
+        index_influence=rvc.index_influence,
+        median_filter_radius=rvc.median_filter_radius,
+        envelope_ratio=rvc.envelope_ratio,
+        consonant_protection=rvc.consonant_protection,
+    )
+    return RVCConverter(
+        config,
+        hubert_path=str(rvc.hubert_path or "").strip() or None,
+        rmvpe_path=str(rvc.rmvpe_path or "").strip() or None,
+    )
+
+
 class HistoryStore(Protocol):
     """Minimum history API required by ``ConversationService``."""
 
@@ -209,13 +244,17 @@ class ConversationService:
             min_start_threshold=settings.audio.min_start_threshold,
             min_end_threshold=settings.audio.min_end_threshold,
         )
-        speaker = create_speaker(
-            output_device=None if output_selection is None else output_selection.index,
-            voice_index=settings.tts.voice_index,
-            rate=settings.tts.rate,
-            volume=settings.tts.volume,
-            mouth_end_delay_seconds=settings.avatar.mouth_end_delay_seconds,
-        )
+        speaker_options: dict[str, Any] = {
+            "output_device": None if output_selection is None else output_selection.index,
+            "voice_index": settings.tts.voice_index,
+            "rate": settings.tts.rate,
+            "volume": settings.tts.volume,
+            "mouth_end_delay_seconds": settings.avatar.mouth_end_delay_seconds,
+        }
+        audio_converter = _create_rvc_converter(settings)
+        if audio_converter is not None:
+            speaker_options["audio_converter"] = audio_converter
+        speaker = create_speaker(**speaker_options)
         cls._add_default_history(kwargs)
 
         service = cls(
@@ -273,13 +312,17 @@ class ConversationService:
 
             settings = get_settings()
             output_selection = resolve_audio_device(settings.audio.output_device, "output")
-            speaker: Speaker = create_speaker(
-                output_device=None if output_selection is None else output_selection.index,
-                voice_index=settings.tts.voice_index,
-                rate=settings.tts.rate,
-                volume=settings.tts.volume,
-                mouth_end_delay_seconds=settings.avatar.mouth_end_delay_seconds,
-            )
+            speaker_options: dict[str, Any] = {
+                "output_device": None if output_selection is None else output_selection.index,
+                "voice_index": settings.tts.voice_index,
+                "rate": settings.tts.rate,
+                "volume": settings.tts.volume,
+                "mouth_end_delay_seconds": settings.avatar.mouth_end_delay_seconds,
+            }
+            audio_converter = _create_rvc_converter(settings)
+            if audio_converter is not None:
+                speaker_options["audio_converter"] = audio_converter
+            speaker = create_speaker(**speaker_options)
         else:
             speaker = lambda reply: None
 

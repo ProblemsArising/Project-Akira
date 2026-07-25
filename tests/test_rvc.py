@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -172,6 +173,52 @@ class RVCConverterTests(unittest.TestCase):
             first.samples,
             np.array([-1.0, 0.0, 32767 / 32768], dtype=np.float32),
         )
+
+    def test_scopes_legacy_checkpoint_loading_to_rvc_inference(self) -> None:
+        observed: dict[str, str | None] = {}
+
+        class EnvironmentAwareLoader(_FakeLoader):
+            def generate_from_cache(self, **kwargs: object) -> object:
+                observed["generate"] = os.environ.get(
+                    "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"
+                )
+                return super().generate_from_cache(**kwargs)
+
+        fake = EnvironmentAwareLoader()
+
+        def factory(**_: object) -> EnvironmentAwareLoader:
+            observed["factory"] = os.environ.get(
+                "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"
+            )
+            return fake
+
+        converter = RVCConverter(self.config, loader_factory=factory)
+        source = SynthesizedAudio(np.array([0.0], dtype=np.float32), 16_000)
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", None)
+            converter.convert(source)
+            self.assertNotIn("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", os.environ)
+
+        self.assertEqual(observed, {"factory": "1", "generate": "1"})
+
+    def test_respects_forced_safe_checkpoint_loading(self) -> None:
+        converter = RVCConverter(
+            self.config,
+            loader_factory=lambda **_: _FakeLoader(),
+        )
+        source = SynthesizedAudio(np.array([0.0], dtype=np.float32), 16_000)
+
+        with patch.dict(
+            os.environ,
+            {"TORCH_FORCE_WEIGHTS_ONLY_LOAD": "1"},
+            clear=False,
+        ):
+            with self.assertRaisesRegex(
+                RVCConfigurationError,
+                "TORCH_FORCE_WEIGHTS_ONLY_LOAD",
+            ):
+                converter.convert(source)
 
     def test_downmixes_multichannel_input_before_inference(self) -> None:
         fake = _FakeLoader(
