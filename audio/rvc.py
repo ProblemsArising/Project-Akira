@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import builtins
+import pydoc
+import traceback
+
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
@@ -146,7 +150,22 @@ def _validate_ratio(name: str, value: float) -> float:
     return normalized
 
 
+def _ensure_help_builtin() -> None:
+    """Restore help() when the frozen interpreter did not initialize site builtins."""
+
+    if not hasattr(builtins, "help"):
+        builtins.help = pydoc.Helper()
+
+
+def _emit_rvc_traceback() -> None:
+    """Print the original backend traceback for diagnostic console builds."""
+
+    if os.environ.get("AKIRA_RVC_TRACEBACK", "").strip() == "1":
+        traceback.print_exc()
+
+
 def _default_loader_factory(**kwargs: Any) -> Any:
+    _ensure_help_builtin()
     try:
         module = import_module("infer_rvc_python")
         loader_type = getattr(module, "BaseLoader")
@@ -216,6 +235,7 @@ class RVCConverter:
             except RVCError:
                 raise
             except Exception as error:
+                _emit_rvc_traceback()
                 raise RVCInferenceError(f"RVC inference failed: {error}") from error
 
         if not isinstance(result, tuple) or len(result) != 2:
@@ -274,6 +294,7 @@ class RVCConverter:
                     loader.unload_models()
                 except Exception:
                     pass
+            _emit_rvc_traceback()
             raise RVCInferenceError(f"Could not load RVC model: {error}") from error
 
         self._loader = loader
