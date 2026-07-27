@@ -182,6 +182,7 @@ class DiscordAdapterService:
         self._stopped_event = threading.Event()
         self._stopped_event.set()
         self._stop_requested = threading.Event()
+        self._startup_completed = False
 
     @property
     def state(self) -> DiscordAdapterState:
@@ -270,6 +271,7 @@ class DiscordAdapterService:
             self._started_event.clear()
             self._stopped_event.clear()
             self._stop_requested.clear()
+            self._startup_completed = False
 
             thread = threading.Thread(
                 target=self._thread_main,
@@ -289,7 +291,10 @@ class DiscordAdapterService:
             )
 
         with self._lock:
-            if self._state is DiscordAdapterState.FAILED:
+            if (
+                self._state is DiscordAdapterState.FAILED
+                and not self._startup_completed
+            ):
                 error = self._last_error
                 raise RuntimeError("Discord adapter failed to start") from error
 
@@ -458,6 +463,7 @@ class DiscordAdapterService:
         with self._lock:
             self._loop = loop
             self._client = client
+            self._startup_completed = True
             if self._stop_requested.is_set():
                 self._state = DiscordAdapterState.STOPPING
             else:

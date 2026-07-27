@@ -170,10 +170,26 @@ def _default_loader_factory(**kwargs: Any) -> Any:
         module = import_module("infer_rvc_python")
         loader_type = getattr(module, "BaseLoader")
     except (ImportError, ModuleNotFoundError, AttributeError) as error:
+        _emit_rvc_traceback()
+        missing_name = getattr(error, "name", None)
+        missing_text = str(error).strip().strip("'\"")
+
+        if missing_name == "infer_rvc_python" or (
+            missing_name is None and missing_text == "infer_rvc_python"
+        ):
+            raise RVCDependencyError(
+                "Internal RVC is not installed. First run "
+                "'python -m pip install pip==24.0', then run "
+                "'python -m pip install -r requirements-rvc.txt'."
+            ) from error
+
+        if missing_name:
+            detail = f" Missing packaged module: {missing_name}."
+        else:
+            detail = f" Import error: {error}."
         raise RVCDependencyError(
-            "Internal RVC is not installed. First run "
-            "'python -m pip install pip==24.0', then run "
-            "'python -m pip install -r requirements-rvc.txt'."
+            "Internal RVC failed to import from the packaged RVC runtime."
+            + detail
         ) from error
 
     return loader_type(**kwargs)

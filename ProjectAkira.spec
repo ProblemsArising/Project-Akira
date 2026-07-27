@@ -24,6 +24,20 @@ def optional_collect(function, package: str):
         return []
 
 
+def collect_numba_runtime_submodules(package: str):
+    """Collect Numba runtime modules without its large test suites."""
+
+    return collect_submodules(
+        package,
+        filter=lambda name: not (
+            name == "numba.tests"
+            or name.startswith("numba.tests.")
+            or name == "numba.cuda.tests"
+            or name.startswith("numba.cuda.tests.")
+        ),
+    )
+
+
 datas = [
     (str(ROOT / "web"), "web"),
     (str(ROOT / "LICENSE"), "."),
@@ -54,15 +68,15 @@ for distribution in (
     datas += optional_collect(copy_metadata, distribution)
 
 binaries = []
+# Do not collect nvidia.* or torch explicitly here. On Windows, the CUDA
+# libraries needed by PyTorch are already bundled under torch/lib and the
+# maintained PyInstaller torch hook collects them. Explicit collection
+# creates multi-gigabyte duplicate copies in the release folder.
 for package in (
     "ctranslate2",
-    "nvidia.cublas",
-    "nvidia.cudnn",
-    "nvidia.cuda_runtime",
     "av",
 
     # Native libraries used by the optional in-process RVC runtime.
-    "torch",
     "torchaudio",
     "faiss",
     "parselmouth",
@@ -88,6 +102,8 @@ hiddenimports = [
     "pyttsx3.drivers.sapi5",
     "PIL.Image",
     "PIL.ImageDraw",
+    # Imported dynamically by packaged PyTorch/RVC code.
+    "torch.testing",
 ]
 for package in (
     "webview",
@@ -105,8 +121,12 @@ for package in (
     "omegaconf",
     "torchcrepe",
     "librosa",
-    "numba",):
+):
     hiddenimports += optional_collect(collect_submodules, package)
+
+# Librosa and the RVC pitch pipeline use Numba modules that are imported
+# dynamically. Keep the runtime modules, but exclude Numba's large test trees.
+hiddenimports += optional_collect(collect_numba_runtime_submodules, "numba")
 
 # pywebview can see multiple optional GUI toolkits in a developer environment.
 # Project Akira uses the native Windows backend, so avoid bundling unused Qt,
@@ -121,6 +141,11 @@ excludes = [
     "gi",
     "cocoa",
     "cefpython3",
+    "numba.tests",
+    "numba.cuda.tests",
+    "fairseq.examples",
+    "fairseq.test_utils",
+    "torch.utils.tensorboard",
 ]
 
 a = Analysis(
