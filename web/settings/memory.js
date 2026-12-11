@@ -23,7 +23,7 @@ function edit(text) {
 function provenance(record) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
-  summary.textContent = "Source and dates";
+  summary.textContent = "Source, dates, and scores";
   details.append(summary);
   const sourceName = (source, explicit) => {
     if (source === "auto" && explicit) return "Requested in conversation";
@@ -32,6 +32,8 @@ function provenance(record) {
     return source || "Unknown";
   };
   for (const [label, value] of [
+    ["Confidence", record.confidence],
+    ["Importance", record.importance],
     ["Original source", sourceName(record.origin_source, record.origin_explicit)],
     ["Original wording", record.origin_text],
     ["Created", record.created_at],
@@ -40,7 +42,7 @@ function provenance(record) {
     ["Last seen", record.last_seen],
   ]) {
     const line = document.createElement("div");
-    line.textContent = label + ": " + (value || "Unknown");
+    line.textContent = label + ": " + (value ?? "Unknown");
     details.append(line);
   }
   return details;
