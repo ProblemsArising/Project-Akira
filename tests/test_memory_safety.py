@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -166,6 +167,34 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertCountEqual([t["assistant"] for t in saved["turns"][1:]], map(str, range(12)))
             self.assertEqual(len(saved["facts"]), 1)
             self.assertEqual(saved["facts"][0]["times_seen"], 12)
+
+    def test_existing_sqlite_preference_is_backfilled_on_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "memories.db"
+            with mock.patch.object(memory, "_memory_file", return_value=path):
+                memory.load_memory()
+                with sqlite3.connect(path) as db:
+                    db.execute("PRAGMA user_version = 0")
+                    db.execute("INSERT INTO facts (lookup_key, record) VALUES (?, ?)", (
+                        "tea", json.dumps({"kind": "preference", "text": "Tea", "status": "review"})
+                    ))
+                fact, = memory.load_memory()["facts"]
+                self.assertEqual(fact["category"], "user_preference")
+                self.assertEqual(fact["status"], "review")
+                self.assertEqual(memory.load_memory()["facts"], [fact])
+
+    def test_categories_persist_and_deduplicate_independently(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            for category in memory.MemoryCategory:
+                memory.add_fact("Tea", category=category)
+                memory.add_fact("Tea", category=category)
+            facts = memory.load_memory()["facts"]
+            self.assertCountEqual([f["category"] for f in facts], list(memory.MemoryCategory))
+            self.assertTrue(all(f["times_seen"] == 2 for f in facts))
+            memory.remember_turn("I prefer green tea.", "Got it")
+            self.assertEqual(memory.load_memory()["facts"][-1]["category"], "user_preference")
 
     def test_remember_turn_stores_auditable_fact_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
