@@ -1,0 +1,9 @@
+.personality-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.preset-panel, .editor-panel { display: grid; gap: 16px; padding: 22px; min-height: auto; max-height: none; }
+ul { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
+li { padding: 12px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+li small, [role="status"] { color: var(--muted); }
+#opinions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#editor .field { margin-bottom: 12px; }
+#editor textarea { min-height: 5rem; }
+@media (max-width: 900px) { .personality-layout { grid-template-columns: 1fr; } }

@@ -1153,6 +1153,19 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
+    @application.get("/memory", include_in_schema=False)
+    def memory_page() -> FileResponse:
+        return FileResponse(SETTINGS_WEB_ROOT / "memory.html", headers={"Cache-Control": "no-store"})
+
+    @application.get("/api/memories", tags=["memory"])
+    def list_memories() -> list[dict[str, str]]:
+        return [
+            {"text": fact["text"], "category": fact["category"], "status": fact.get("status", "active")}
+            for fact in memory.load_memory()["facts"]
+            if isinstance(fact, dict) and isinstance(fact.get("text"), str)
+            and (fact["category"] != memory.MemoryCategory.AKIRA_OPINION or fact.get("status", "active") != "active")
+        ]
+
     @application.get("/history", include_in_schema=False)
     def history_page() -> FileResponse:
         """Serve the local Project Akira conversation-history interface."""
