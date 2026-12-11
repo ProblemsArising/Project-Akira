@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Prompt preview · Project Akira</title>
+  <link rel="stylesheet" href="/static/personalities/styles.css">
+  <link rel="stylesheet" href="/static/settings/memory.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <h1>Project Akira</h1>
+          <p>Local AI companion</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <nav class="topnav" aria-label="Primary navigation">
+          <a href="/">Chat</a>
+          <a href="/history">History</a>
+          <a href="/personalities">Personalities</a>
+          <a href="/memory">Memory &amp; Opinions</a>
+          <a href="/models">Models</a>
+          <a href="/audio">Audio</a>
+          <a href="/discord">Discord</a>
+          <a href="/settings">Settings</a>
+        </nav>
+      </div>
+    </header>
+    <main class="personality-layout">
+      <section class="preset-panel">
+        <h2>Prompt preview</h2>
+        <p>Inspect the last chat request from this session, including private memories. Only prompt fields and the model name are shown.</p>
+        <button class="button primary" id="last">Show last request</button>
+        <form id="draft">
+          <label class="field">Try a message
+            <textarea id="message" rows="5" maxlength="50000" required placeholder="What is your favorite animal?"></textarea>
+          </label>
+          <p>Uses current history and memory retrieval. No chat reply is generated or saved. Local embeddings may run.</p>
+          <button class="button secondary">Preview draft</button>
+        </form>
+        <a href="/memory">Back to Memory &amp; Opinions</a>
+      </section>
+      <section class="editor-panel">
+        <div class="header-buttons">
+          <h2 id="title">Request details</h2>
+          <button class="button secondary" id="hide">Hide</button>
+        </div>
+        <p id="status" role="status">Choose a request or preview a draft.</p>
+        <div id="output"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/settings/prompt.js"></script>
+</body>
+</html>

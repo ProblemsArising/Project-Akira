@@ -10,3 +10,8 @@ li small, [role="status"] { color: var(--muted); }
 #editor .field { margin-bottom: 12px; }
 #editor textarea { min-height: 5rem; }
 @media (max-width: 900px) { .personality-layout { grid-template-columns: 1fr; } }
+#output { max-height: 68vh; overflow: auto; min-width: 0; }
+#output summary { cursor: pointer; padding: 12px; border-top: 1px solid var(--border); }
+#output pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.55; padding: 0 12px; }
+#draft { display: grid; gap: 16px; }
+#draft textarea { min-height: 8rem; }
