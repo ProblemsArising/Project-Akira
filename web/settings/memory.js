@@ -20,6 +20,32 @@ function edit(text) {
   byId("wording").focus();
 }
 
+function provenance(record) {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Source and dates";
+  details.append(summary);
+  const sourceName = (source, explicit) => {
+    if (source === "auto" && explicit) return "Requested in conversation";
+    if (source === "auto") return "Extracted from conversation";
+    if (source === "manual") return "Manual entry";
+    return source || "Unknown";
+  };
+  for (const [label, value] of [
+    ["Original source", sourceName(record.origin_source, record.origin_explicit)],
+    ["Original wording", record.origin_text],
+    ["Created", record.created_at],
+    ["Latest source", sourceName(record.source, record.explicit)],
+    ["Latest wording", record.source_text],
+    ["Last seen", record.last_seen],
+  ]) {
+    const line = document.createElement("div");
+    line.textContent = label + ": " + (value || "Unknown");
+    details.append(line);
+  }
+  return details;
+}
+
 function renderMemories() {
   const list = byId("memories");
   list.replaceChildren();
@@ -30,17 +56,22 @@ function renderMemories() {
     const item = document.createElement("li");
     const detail = document.createElement("small");
     detail.textContent = description;
-    item.append(memory.text, document.createElement("br"), detail);
+    item.append(memory.text, document.createElement("br"), detail, provenance(memory));
     list.append(item);
   }
   byId("memoryStatus").textContent = list.children.length ? "" : query ? "No matching memories." : "No saved memories.";
 }
 
 async function refreshOpinions() {
-  const opinions = await request("/api/opinions");
+  const records = await request("/api/memories?include_opinions=true");
+  const isOpinion = record => record.category === "akira_opinion" && record.status === "active";
+  memories = records.filter(record => !isOpinion(record));
+  renderMemories();
+  const opinions = records.filter(isOpinion);
   const list = byId("opinions");
   list.replaceChildren();
-  for (const text of opinions) {
+  for (const record of opinions) {
+    const text = record.text;
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
@@ -48,7 +79,9 @@ async function refreshOpinions() {
     button.textContent = "Edit";
     button.setAttribute("aria-label", "Edit opinion: " + text);
     button.addEventListener("click", () => edit(text));
-    item.append(text, " ", button);
+    const description = document.createElement("div");
+    description.append(text, provenance(record));
+    item.append(description, button);
     list.append(item);
   }
   if (!opinions.length) byId("status").textContent = "No saved opinions.";
@@ -81,8 +114,7 @@ byId("editor").onsubmit = async event => {
     byId("opinions").inert = false;
   }
 };
-request("/api/memories").then(records => {
-  memories = records;
-  renderMemories();
-}).catch(error => { byId("memoryStatus").textContent = error.message; });
-refreshOpinions().catch(error => { byId("status").textContent = error.message; });
+refreshOpinions().catch(error => {
+  byId("memoryStatus").textContent = error.message;
+  byId("status").textContent = error.message;
+});

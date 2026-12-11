@@ -92,7 +92,7 @@ class FactCandidate:
 
 
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def _blank_memory() -> dict[str, Any]:
@@ -326,6 +326,8 @@ def _fact_entry(
         "last_seen": now,
         "times_seen": 1,
     }
+    entry["origin_source"] = source
+    entry["origin_text"] = source_text or text
     if source == "auto":
         entry["extraction_version"] = FACT_EXTRACTION_VERSION
     if source_text:
@@ -342,6 +344,7 @@ def _store_fact(
     confidence: float,
     source_text: str | None = None,
     category: MemoryCategory | None = None,
+    explicit: bool = False,
 ) -> bool:
     normalized = _normalize(fact_text)
     category = _category_for(kind, fact_text) if category is None else MemoryCategory(category)
@@ -351,6 +354,7 @@ def _store_fact(
     ).fetchone()
     if row:
         fact = json.loads(row[1])
+        fact["explicit"] = explicit
         fact["last_seen"] = _now()
         fact["times_seen"] = int(fact.get("times_seen", 1)) + 1
         fact.update(
@@ -380,7 +384,7 @@ def _store_fact(
             kind=kind,
             confidence=confidence,
             source_text=source_text,
-        ), "category": category.value}
+        ), "category": category.value, "origin_explicit": explicit, "explicit": explicit}
     )
     return True
 
@@ -665,7 +669,7 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
         for candidate in _extract_fact_records(user_text):
             _store_fact(
                 db, candidate.text, source="auto", kind=candidate.kind,
-                confidence=candidate.confidence, source_text=candidate.source_text,
+                confidence=candidate.confidence, source_text=candidate.source_text, explicit=candidate.explicit,
             )
         _trim_facts(db)
 
