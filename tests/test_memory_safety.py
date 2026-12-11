@@ -256,6 +256,27 @@ class MemorySafetyTests(unittest.TestCase):
             facts = memory.load_memory()["facts"]
             self.assertEqual([f["status"] for f in facts], ["active", "superseded", "active", "active"])
 
+    def test_conversation_candidates_are_deduplicated_and_pending(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.save_opinion("My favorite color is blue")
+            for _ in range(2):
+                memory.remember_turn("We played Minecraft together.", "My favorite color is teal.")
+            saved, event, opinion = memory.load_memory()["facts"]
+            self.assertEqual(event["category"], "shared_event")
+            self.assertEqual(opinion["category"], "akira_opinion")
+            self.assertEqual(event["status"], "review")
+            self.assertEqual(opinion["status"], "review")
+            self.assertEqual(memory.list_opinions(), [saved["text"]])
+            memory.save_opinion(opinion["text"])
+            self.assertIn(opinion["text"], memory.list_opinions())
+
+    def test_questions_and_uncertain_replies_do_not_suggest_opinions(self):
+        self.assertEqual(list(memory._conversation_candidates(
+            "We played Minecraft together?", "I like blue if it's sunny. My favorite color is teal?"
+        )), [])
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
