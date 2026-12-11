@@ -198,6 +198,23 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertIn("Akira's opinions:\n- Coffee is best", context)
             self.assertIn("Long-term facts/preferences:\n- Tea is best", context)
 
+    def test_provenance_survives_repeat_and_opinion_edit(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("Remember that the codeword is pineapple.", "Okay")
+            memory.remember_turn("codeword pineapple", "Okay")
+            memory.save_opinion("Teal")
+            memory.save_opinion("Violet", previous_text="Teal")
+            fact, opinion = memory.load_memory()["facts"]
+            self.assertTrue(fact["origin_explicit"])
+            self.assertFalse(fact["explicit"])
+            self.assertEqual(fact["origin_text"], "Remember that the codeword is pineapple")
+            self.assertEqual(fact["source_text"], "codeword pineapple")
+            self.assertEqual(opinion["origin_text"], "Teal")
+            self.assertEqual(opinion["source_text"], "Violet")
+            self.assertRegex(opinion["created_at"], r"[+-]\d{2}:\d{2}$")
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
