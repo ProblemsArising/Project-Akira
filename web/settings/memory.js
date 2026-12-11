@@ -54,6 +54,8 @@ function provenance(record) {
 
 function renderMemories() {
   const list = byId("memories");
+  const candidates = byId("candidates");
+  candidates.replaceChildren();
   list.replaceChildren();
   const query = byId("filter").value.trim().toLowerCase();
   for (const memory of memories) {
@@ -63,14 +65,18 @@ function renderMemories() {
     const detail = document.createElement("small");
     detail.textContent = description;
     item.append(memory.text, document.createElement("br"), detail, provenance(memory));
-    list.append(item);
+    if (memory.status === "review") candidates.prepend(item);
+    else list.append(item);
   }
-  byId("memoryStatus").textContent = list.children.length ? "" : query ? "No matching memories." : "No saved memories.";
+  const count = candidates.children.length;
+  byId("pending").hidden = count === 0;
+  byId("pendingHeading").textContent = "Pending review (" + count + ")";
+  byId("memoryStatus").textContent = count || list.children.length ? "" : query ? "No matching memories." : "No saved memories.";
 }
 
 async function refreshOpinions() {
   const records = await request("/api/memories?include_opinions=true");
-  const isOpinion = record => record.category === "akira_opinion" && record.status === "active";
+  const isOpinion = record => record.category === "akira_opinion" && ["active", "review"].includes(record.status);
   memories = records.filter(record => !isOpinion(record));
   renderMemories();
   const opinions = records.filter(isOpinion);
@@ -79,18 +85,27 @@ async function refreshOpinions() {
   for (const record of opinions) {
     const text = record.text;
     const item = document.createElement("li");
+    const description = document.createElement("div");
+    description.append(text, provenance(record));
+    if (record.status === "review") {
+      const label = document.createElement("strong");
+      label.textContent = "Pending review";
+      description.prepend(label, document.createElement("br"));
+      item.append(description);
+      list.prepend(item);
+      continue;
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button secondary";
     button.textContent = "Edit";
     button.setAttribute("aria-label", "Edit opinion: " + text);
     button.addEventListener("click", () => edit(text));
-    const description = document.createElement("div");
-    description.append(text, provenance(record));
     item.append(description, button);
     list.append(item);
   }
   if (!opinions.length) byId("status").textContent = "No saved opinions.";
+  else if (byId("status").textContent === "No saved opinions.") byId("status").textContent = "";
 }
 
 byId("cancel").onclick = () => edit(null);
@@ -120,7 +135,15 @@ byId("editor").onsubmit = async event => {
     byId("opinions").inert = false;
   }
 };
-refreshOpinions().catch(error => {
-  byId("memoryStatus").textContent = error.message;
-  byId("status").textContent = error.message;
-});
+async function reloadMemories() {
+  byId("refresh").disabled = true;
+  try {
+    await refreshOpinions();
+  } catch (error) {
+    byId("memoryStatus").textContent = error.message;
+  } finally {
+    byId("refresh").disabled = false;
+  }
+}
+byId("refresh").onclick = reloadMemories;
+window.addEventListener("pageshow", reloadMemories);

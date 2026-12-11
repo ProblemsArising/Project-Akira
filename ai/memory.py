@@ -721,11 +721,43 @@ def _extract_fact_candidates(user_text: str) -> list[str]:
     return [candidate.text for candidate in _extract_fact_records(user_text)]
 
 
+def _favorite_answer(question: str, reply: str) -> str | None:
+    """Interpret a short answer only when the question supplies the subject."""
+    match = re.fullmatch(
+        r"what(?:['’]s| is) your favou?rite (animal|color|colour|game|food|song|movie|book)[?!.]*",
+        question.strip(), re.I,
+    )
+    if not match:
+        return None
+    reply = re.sub(r"[*_]+", "", reply).strip()
+    reply = re.sub(r"^(?:oh|ooh|hmm|well|honestly)[,! .]+", "", reply, flags=re.I)
+    first = _split_statements(reply)
+    if not first or "?" in first[0]:
+        return None
+    answer = re.split(r"\s*(?:[,!]|[—–]|\bbecause\b)", first[0], maxsplit=1, flags=re.I)[0]
+    answer = answer.strip(" .")
+    answer = re.sub(
+        r"^(?:definitely |i(?:['’]d| would) (?:have to )?(?:say|pick|choose|go with) |it['’]s )",
+        "", answer, flags=re.I,
+    )
+    answer = re.sub(r"[^\w]+$", "", answer).strip()
+    if re.search(r"\b(?:good question|great question|hard to say|not sure|that depends|let me think)\b", answer, re.I):
+        return None
+    if not re.fullmatch(r"[\w-]+(?: [\w-]+){0,3}", answer):
+        return None
+    if re.search(r"\b(?:i|my|you|your|no|none|maybe|perhaps|probably|unsure|depends|unknown|sure|if|could|might|would|or|today|currently)\b", answer, re.I):
+        return None
+    return f"My favorite {match[1].lower()} is {answer}"
+
+
 def _conversation_candidates(user_text: str, assistant_text: str):
     """Suggest durable shared experiences and first-person assistant preferences."""
+    answer = _favorite_answer(user_text, assistant_text)
+    if answer:
+        yield answer, MemoryCategory.AKIRA_OPINION, "Akira reply"
     for speaker, message in (("user", user_text), ("assistant", assistant_text)):
         for statement in _split_statements(message):
-            text = _clean_fact_text(statement)
+            text = _clean_fact_text(statement.strip('“”" *'))
             if not 8 <= len(text) <= 220 or "?" in statement:
                 continue
             if re.search(r"\b(?:if|maybe|perhaps|probably|might|would|could|today|currently)\b", text, re.I):
@@ -749,7 +781,8 @@ def _record_candidates(db: sqlite3.Connection, user_text: str, assistant_text: s
         if existing:
             continue
         fact = _fact_entry(
-            text, source=source, kind=category.value, confidence=0.6, source_text=text
+            text, source=source, kind=category.value, confidence=0.6,
+            source_text=assistant_text[:500] if category == MemoryCategory.AKIRA_OPINION else text
         )
         fact.update(category=category.value, status="review", review_reason="conversation_candidate")
         _insert_fact(db, fact)
