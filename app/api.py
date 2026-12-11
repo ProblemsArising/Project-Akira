@@ -335,6 +335,11 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ReviewMemoryRequest(StrictModel):
+    token: str = Field(min_length=64, max_length=64)
+    approve: bool = Field(strict=True)
+
+
 class OpinionRequest(StrictModel):
     text: str = Field(min_length=1)
     previous_text: str | None = None
@@ -1157,15 +1162,23 @@ def create_app(
     def memory_page() -> FileResponse:
         return FileResponse(SETTINGS_WEB_ROOT / "memory.html", headers={"Cache-Control": "no-store"})
 
+    @application.post("/api/memories/review", tags=["memory"])
+    def review_memory(payload: ReviewMemoryRequest) -> str:
+        try:
+            return memory.review_memory(payload.token, approve=payload.approve)
+        except KeyError as error:
+            raise HTTPException(status_code=409, detail=error.args[0]) from error
+
     @application.get("/api/memories", tags=["memory"])
     def list_memories(include_opinions: bool = False) -> list[dict[str, Any]]:
         return [
             {
                 "text": fact["text"], "category": fact["category"], "status": fact.get("status", "active"),
+                "review_token": memory.review_token(fact) if fact.get("status") == "review" else None,
                 **{key: fact.get(key) for key in (
                     "origin_source", "origin_text", "origin_explicit", "source", "source_text",
                     "explicit", "created_at", "last_seen", "confidence", "importance",
-                    "superseded_by", "superseded_at",
+                    "superseded_by", "superseded_at", "reviewed_at",
                 )},
             }
             for fact in memory.load_memory()["facts"]
