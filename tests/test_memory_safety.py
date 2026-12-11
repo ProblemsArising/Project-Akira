@@ -335,6 +335,40 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertNotIn("Minecraft", memory.build_memory_context("Minecraft"))
             self.assertEqual(memory.load_memory()["facts"][1]["status"], "rejected")
 
+    def test_forget_restore_and_delete_persistent_memory(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("codeword pineapple", "Okay")
+            memory.remember_turn("How are you?", "Great")
+            original, = memory.load_memory()["facts"]
+            token = memory.review_token(original)
+            memory.manage_memory(token, "forget")
+            memory.remember_turn("codeword pineapple", "Okay")
+            self.assertNotIn("pineapple", memory.build_memory_context("codeword"))
+            with self.assertRaises(KeyError):
+                memory.manage_memory(token, "delete")
+            forgotten, = memory.load_memory()["facts"]
+            memory.manage_memory(memory.review_token(forgotten), "restore")
+            self.assertIn("pineapple", memory.build_memory_context("codeword"))
+            restored, = memory.load_memory()["facts"]
+            memory.manage_memory(memory.review_token(restored), "delete")
+            saved = memory.load_memory()
+            self.assertEqual(saved["facts"], [])
+            self.assertEqual([t["user"] for t in saved["turns"]], ["How are you?"])
+
+    def test_exports_are_independent_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.save_opinion("I like café music")
+            first = memory.export_memory()
+            memory.clear_memory()
+            second = memory.export_memory()
+            self.assertNotEqual(first, second)
+            self.assertEqual(json.loads(first.read_text(encoding="utf-8"))["facts"][0]["text"], "I like café music")
+            self.assertEqual(json.loads(second.read_text(encoding="utf-8"))["facts"], [])
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

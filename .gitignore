@@ -49,3 +49,4 @@ rmvpe.pt
 data/memories.db
 data/memories.db-*
 data/memories.pre-memory-safety-*.json
+data/akira-memory-*.json

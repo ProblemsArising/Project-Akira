@@ -15,7 +15,7 @@ import json
 import threading
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
-from typing import Any, AsyncIterator, Callable, Mapping, Protocol
+from typing import Literal, Any, AsyncIterator, Callable, Mapping, Protocol
 from urllib.parse import unquote
 
 from fastapi import (
@@ -333,6 +333,11 @@ class StrictModel(BaseModel):
     """Base request/response model that rejects accidental unknown fields."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class ManageMemoryRequest(StrictModel):
+    token: str = Field(min_length=64, max_length=64)
+    action: Literal["forget", "restore", "delete"]
 
 
 class ReviewMemoryRequest(StrictModel):
@@ -1162,6 +1167,21 @@ def create_app(
     def memory_page() -> FileResponse:
         return FileResponse(SETTINGS_WEB_ROOT / "memory.html", headers={"Cache-Control": "no-store"})
 
+    @application.post("/api/memories/manage", tags=["memory"])
+    def manage_memory(payload: ManageMemoryRequest) -> bool:
+        try:
+            memory.manage_memory(payload.token, payload.action)
+        except KeyError as error:
+            raise HTTPException(status_code=409, detail=error.args[0]) from error
+        return True
+
+    @application.post("/api/memories/export", tags=["memory"])
+    def export_memory(payload: StrictModel) -> str:
+        try:
+            return str(memory.export_memory())
+        except OSError as error:
+            raise HTTPException(status_code=500, detail="Could not write the memory export.") from error
+
     @application.post("/api/memories/review", tags=["memory"])
     def review_memory(payload: ReviewMemoryRequest) -> str:
         try:
@@ -1174,6 +1194,7 @@ def create_app(
         return [
             {
                 "text": fact["text"], "category": fact["category"], "status": fact.get("status", "active"),
+                "token": memory.review_token(fact),
                 "review_token": memory.review_token(fact) if fact.get("status") == "review" else None,
                 **{key: fact.get(key) for key in (
                     "origin_source", "origin_text", "origin_explicit", "source", "source_text",

@@ -6,6 +6,7 @@ import math
 import re
 import shutil
 import sqlite3
+import tempfile
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -419,7 +420,7 @@ def _store_fact(
     ).fetchone()
     if row:
         fact = json.loads(row[1])
-        if fact.get("status") in ("rejected", "review") and source == "auto" and not explicit:
+        if fact.get("status") in ("rejected", "review", "forgotten") and source == "auto" and not explicit:
             return False
         _supersede_conflicts(db, fact_text, category)
         fact["importance"] = max(fact["importance"], _default_importance(category, source, explicit))
@@ -496,6 +497,70 @@ def add_fact(text: str, source: str = "manual", *, category: MemoryCategory | No
 def review_token(fact: dict[str, Any]) -> str:
     """Identify the pending snapshot the user actually saw."""
     return hashlib.sha256(json.dumps(fact, sort_keys=True).encode()).hexdigest()
+
+
+def _matches_memory(turn: dict[str, Any], text: str) -> bool:
+    user = turn.get("user", "")
+    assistant = turn.get("assistant", "")
+    if text and any(re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", _normalize(value))
+                    for value in (user, assistant)):
+        return True
+    if any(_normalize(item.text) == text for item in _extract_fact_records(user)):
+        return True
+    return any(_normalize(candidate) == text
+               for candidate, _, _ in _conversation_candidates(user, assistant))
+
+
+def manage_memory(token: str, action: str) -> None:
+    with _memory_db(write=True) as db:
+        for row_id, record in db.execute("SELECT id, record FROM facts"):
+            fact = json.loads(record)
+            if not isinstance(fact, dict) or review_token(fact) != token:
+                continue
+            status = fact.get("status", "active")
+            if action == "delete":
+                text = _normalize(fact["text"])
+                for turn_id, raw in db.execute("SELECT id, record FROM turns").fetchall():
+                    turn = json.loads(raw)
+                    if isinstance(turn, dict) and _matches_memory(turn, text):
+                        db.execute("DELETE FROM turns WHERE id = ?", (turn_id,))
+                db.execute(
+                    "UPDATE facts SET record = json_remove(record, '$.superseded_by') "
+                    "WHERE json_extract(record, '$.superseded_by') = ? "
+                    "AND json_extract(record, '$.category') = ?",
+                    (fact["text"], fact["category"]),
+                )
+                db.execute("DELETE FROM facts WHERE id = ?", (row_id,))
+                return
+            if action == "forget" and status == "active":
+                fact.update(status="forgotten", forgotten_at=_now())
+            elif action == "restore" and status == "forgotten":
+                _supersede_conflicts(db, fact["text"], MemoryCategory(fact["category"]))
+                fact["status"] = "active"
+                fact.pop("forgotten_at", None)
+            else:
+                break
+            db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row_id))
+            return
+    raise KeyError("This memory has changed. Refresh the page.")
+
+
+def export_memory() -> Path:
+    snapshot = load_memory()
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=_memory_file().parent,
+        prefix=datetime.now().strftime("akira-memory-%Y%m%d-%H%M%S-"),
+        suffix=".json", delete=False,
+    ) as output:
+        path = Path(output.name)
+        try:
+            json.dump(snapshot, output, indent=2, ensure_ascii=False)
+            output.flush()
+        except Exception:
+            output.close()
+            path.unlink(missing_ok=True)
+            raise
+    return path
 
 
 def review_memory(token: str, *, approve: bool) -> str:
@@ -863,6 +928,13 @@ def build_memory_context(
         if isinstance(fact, dict) and fact.get("status", "active") == "active"
     ]
     turns = memory.get("turns", [])
+    forgotten = [
+        _normalize(fact["text"]) for fact in memory["facts"]
+        if isinstance(fact, dict) and fact.get("status") == "forgotten"
+    ]
+    if forgotten:
+        turns = [turn for turn in turns if isinstance(turn, dict)
+                 and not any(_matches_memory(turn, text) for text in forgotten)]
     withheld = {
         (fact["category"], _normalize(fact["text"]))
         for fact in memory["facts"]
