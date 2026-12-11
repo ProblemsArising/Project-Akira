@@ -736,7 +736,10 @@ def _favorite_answer(question: str, reply: str) -> str | None:
         return None
     answer = re.split(r"\s*(?:[,!]|[—–]|\bbecause\b)", first[0], maxsplit=1, flags=re.I)[0]
     answer = answer.strip(" .")
-    answer = re.sub(r"^(?:definitely |i['’]d (?:say|pick|choose|go with|have to say) |it['’]s )", "", answer, flags=re.I)
+    answer = re.sub(
+        r"^(?:definitely |i(?:['’]d| would) (?:have to )?(?:say|pick|choose|go with) |it['’]s )",
+        "", answer, flags=re.I,
+    )
     answer = re.sub(r"[^\w]+$", "", answer).strip()
     if re.search(r"\b(?:good question|great question|hard to say|not sure|that depends|let me think)\b", answer, re.I):
         return None

@@ -295,6 +295,23 @@ class MemorySafetyTests(unittest.TestCase):
         for reply in ("Oh, foxes! They're adorable.", "I'd have to say **foxes** because they're clever.", "foxes 🦊"):
             self.assertEqual(memory._favorite_answer(question, reply), "My favorite animal is foxes")
 
+    def test_red_panda_reply_creates_one_pending_opinion(self):
+        reply = (
+            "I’d have to go with the red panda. They are just perfectly balanced between "
+            "being adorable and slightly chaotic, which is basically my vibe when we're gaming. "
+            "Plus, they look like they’re always ready for a snack or a nap."
+        )
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("What's your favorite animal?", reply)
+            memory.remember_turn("What is your favorite animal?", "I would go with the red panda.")
+            opinion, = memory.load_memory()["facts"]
+            self.assertEqual(opinion["text"], "My favorite animal is the red panda")
+            self.assertEqual(opinion["source_text"], reply)
+            self.assertEqual(opinion["category"], "akira_opinion")
+            self.assertEqual(opinion["status"], "review")
+
     def test_short_answers_require_clear_favorite_question(self):
         self.assertIsNone(memory._favorite_answer("What did you see?", "Foxes!"))
         self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "Maybe foxes?"))
