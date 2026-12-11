@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -173,7 +174,7 @@ class MemorySafetyTests(unittest.TestCase):
             path = Path(directory) / "memories.db"
             with mock.patch.object(memory, "_memory_file", return_value=path):
                 memory.load_memory()
-                with sqlite3.connect(path) as db:
+                with closing(sqlite3.connect(path)) as db, db:
                     db.execute("PRAGMA user_version = 0")
                     db.execute("INSERT INTO facts (lookup_key, record) VALUES (?, ?)", (
                         "tea", json.dumps({"kind": "preference", "text": "Tea", "status": "review"})
