@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -175,8 +176,33 @@ def _migrate_memory(memory: dict[str, Any], memory_file: Path) -> bool:
     return changed
 
 
+class MemoryCategory(str, Enum):
+    USER_FACT = "user_fact"
+    USER_PREFERENCE = "user_preference"
+    AKIRA_OPINION = "akira_opinion"
+    SHARED_EVENT = "shared_event"
+    RELATIONSHIP_CONTEXT = "relationship_context"
+    TEMPORARY_CONTEXT = "temporary_context"
+
+
+def _category_for(kind: str, text: str) -> MemoryCategory:
+    if kind == "preference" or (kind == "manual" and _infer_kind(text) == "preference"):
+        return MemoryCategory.USER_PREFERENCE
+    return MemoryCategory.USER_FACT
+
+
+def _categorize(fact: dict[str, Any]) -> dict[str, Any]:
+    if "category" in fact:
+        category = MemoryCategory(fact["category"])
+    else:
+        category = _category_for(fact.get("kind", ""), str(fact.get("text", "")))
+    return {**fact, "category": category.value}
+
+
 def _insert_fact(db: sqlite3.Connection, fact: Any) -> None:
     text = fact.get("text") if isinstance(fact, dict) else None
+    if isinstance(fact, dict):
+        fact = _categorize(fact)
     key = _normalize(text) if isinstance(text, str) else None
     db.execute("INSERT INTO facts (lookup_key, record) VALUES (?, ?)", (key, json.dumps(fact)))
 
@@ -226,13 +252,20 @@ def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database, timeout=15)) as db, db:
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        if not _store_exists(db):
+        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
             if not write:
                 # Release the read lock before competing to perform the import.
                 db.rollback()
                 db.execute("BEGIN IMMEDIATE")
             if not _store_exists(db):
                 _initialize_store(db, legacy)
+            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                for row_id, record in db.execute("SELECT id, record FROM facts").fetchall():
+                    fact = json.loads(record)
+                    if isinstance(fact, dict) and "category" not in fact:
+                        db.execute("UPDATE facts SET record = ? WHERE id = ?",
+                                   (json.dumps(_categorize(fact)), row_id))
+                db.execute("PRAGMA user_version = 1")
         yield db
 
 
@@ -308,10 +341,13 @@ def _store_fact(
     kind: str,
     confidence: float,
     source_text: str | None = None,
+    category: MemoryCategory | None = None,
 ) -> bool:
     normalized = _normalize(fact_text)
+    category = _category_for(kind, fact_text) if category is None else MemoryCategory(category)
     row = db.execute(
-        "SELECT id, record FROM facts WHERE lookup_key = ? ORDER BY id LIMIT 1", (normalized,)
+        "SELECT id, record FROM facts WHERE lookup_key = ? "
+        "AND json_extract(record, '$.category') = ? ORDER BY id LIMIT 1", (normalized, category.value)
     ).fetchone()
     if row:
         fact = json.loads(row[1])
@@ -338,13 +374,13 @@ def _store_fact(
 
     _insert_fact(
         db,
-        _fact_entry(
+        {**_fact_entry(
             fact_text,
             source=source,
             kind=kind,
             confidence=confidence,
             source_text=source_text,
-        )
+        ), "category": category.value}
     )
     return True
 
@@ -364,7 +400,7 @@ def _dedupe_fact(memory: dict[str, Any], fact_text: str) -> bool:
     return False
 
 
-def add_fact(text: str, source: str = "manual") -> None:
+def add_fact(text: str, source: str = "manual", *, category: MemoryCategory | None = None) -> None:
     """Store a long-term fact/preference about the user or Akira's setup."""
 
     text = _clean_fact_text(text)
@@ -373,7 +409,7 @@ def add_fact(text: str, source: str = "manual") -> None:
 
     with _memory_db(write=True) as db:
         _store_fact(
-            db, text, source=source,
+            db, text, source=source, category=category,
             kind="manual" if source == "manual" else "general",
             confidence=1.0 if source == "manual" else 0.8,
             source_text=text,
