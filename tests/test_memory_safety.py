@@ -369,6 +369,35 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertEqual(json.loads(first.read_text(encoding="utf-8"))["facts"][0]["text"], "I like café music")
             self.assertEqual(json.loads(second.read_text(encoding="utf-8"))["facts"], [])
 
+    def test_fts_backfills_existing_database_and_ranks_stemmed_matches(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.add_fact("I prefer tea")
+            memory.add_fact("I enjoy hiking")
+            with memory._memory_db(write=True) as db:
+                db.execute("PRAGMA user_version = 2")
+                db.execute("DROP TABLE memory_fts")
+            context = memory.build_memory_context('hike " OR (*)', recent_turns=0)
+            self.assertIn("hiking", context)
+            self.assertNotIn("tea", context)
+
+    def test_fts_tracks_opinion_edits_forgetting_restoration_and_deletion(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            def indexed():
+                with memory._memory_db() as db:
+                    return [row[0] for row in db.execute("SELECT text FROM memory_fts")]
+
+            memory.save_opinion("Foxes")
+            memory.save_opinion("Pandas", previous_text="Foxes")
+            self.assertEqual(indexed(), ["Pandas"])
+            for action, expected in [("forget", []), ("restore", ["Pandas"]), ("delete", [])]:
+                fact, = memory.load_memory()["facts"]
+                memory.manage_memory(memory.review_token(fact), action)
+                self.assertEqual(indexed(), expected)
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
