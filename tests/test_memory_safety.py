@@ -439,6 +439,41 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertEqual(memory.build_memory_context("hike"), expected)
             self.assertTrue(embed.called)
 
+    def test_hybrid_recall_combines_disjoint_results_and_boosts_agreement(self):
+        settings = self.settings()
+        settings.memory.embeddings_enabled = True
+        settings.memory.embedding_model = "test-model"
+        settings.memory.embedding_port = 1234
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ), mock.patch.object(memory, "get_settings", return_value=settings), mock.patch.object(
+            memory, "semantic_search"
+        ) as search:
+            memory.add_fact("automobile")
+            memory.add_fact("car")
+            memory.add_fact("tea")
+            automobile, car, tea = memory.load_memory()["facts"]
+            search.return_value = [car]
+            context = memory.build_memory_context("automobile", relevant_limit=2)
+            self.assertIn("- automobile", context)
+            self.assertIn("- car", context)
+            self.assertNotIn("- tea", context)
+            search.return_value = [car, automobile]
+            context = memory.build_memory_context("automobile", relevant_limit=1)
+            self.assertIn("- automobile", context)
+            self.assertNotIn("- car", context)
+            memory.manage_memory(memory.review_token(automobile), "forget")
+            self.assertNotIn("automobile", memory.build_memory_context("automobile"))
+
+    def test_hybrid_deduplicates_within_category_and_preserves_opinions(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.add_fact("Tea")
+            memory.save_opinion("Tea")
+            fact, opinion = memory.load_memory()["facts"]
+            self.assertEqual(memory._fuse_rankings([fact, fact], [fact, opinion], 3), [fact, opinion])
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

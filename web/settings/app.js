@@ -96,7 +96,7 @@
     "memory.max_context_chars": { label: "Memory context characters", min: 100, max: 1000000, step: 100 },
     "memory.recent_turns": { label: "Recent turns in context", min: 0, max: 1000, step: 1 },
     "memory.relevant_limit": { label: "Relevant memory limit", min: 0, max: 1000, step: 1 },
-    "memory.embeddings_enabled": { label: "Local semantic search", description: "Send queries and active memories to the embedding model on this PC. Falls back to keyword search when unavailable." },
+    "memory.embeddings_enabled": { label: "Local semantic search", description: "Combine keyword matches with results from the embedding model on this PC. Queries and active memories go to that model. Keyword search works offline." },
     "memory.embedding_model": { label: "Embedding model ID", description: "Enter the embedding model identifier from your local server." },
     "memory.embedding_port": { label: "Embedding server port", description: "Uses 127.0.0.1 and /v1/embeddings.", min: 1, max: 65535, step: 1 },
     "memory.file": { label: "Memory file", advanced: true, fullWidth: true },
