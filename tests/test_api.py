@@ -153,6 +153,60 @@ class ApiBackendTests(unittest.TestCase):
         self.environment.stop()
         self.temp_directory.cleanup()
 
+    def test_prompt_preview_is_private_and_does_not_send_chat(self):
+        from ai import llm
+        from config.settings import AppSettings
+
+        path = "/api/prompt-preview"
+        self.assertEqual(self.client.get("/prompt-preview").status_code, 200)
+        settings = AppSettings()
+        settings.personality.prompt = "Custom style"
+        settings.llm.api_key = "secret-key-test"
+        client = mock.Mock()
+        backend = llm.LocalLLM(settings, client=client)
+        with mock.patch.object(llm, "_DEFAULT_LLM", backend), mock.patch.object(
+            llm, "build_memory_context", return_value="remembered text"
+        ):
+            self.assertIsNone(self.client.get(path).json())
+            self.assertEqual(self.client.post(path, json={"message": " "}).status_code, 422)
+            response = self.client.post(path, json={"message": "Try me"})
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertNotIn("secret-key-test", response.text)
+            messages = response.json()["messages"]
+            self.assertIn("remembered text", messages[0]["content"])
+            self.assertEqual(messages[-1], {"role": "user", "content": "Try me"})
+            self.assertEqual(len(backend.messages), 1)
+            client.chat.completions.create.assert_not_called()
+            backend._create_completion(messages, max_tokens=20)
+            self.assertEqual(self.client.get(path).json(), response.json())
+            backend.reset_short_term_memory()
+            self.assertIsNone(self.client.get(path).json())
+
+    def test_native_preview_matches_sent_transcript(self):
+        from ai import llm
+        from config.settings import AppSettings
+
+        settings = AppSettings()
+        settings.llm.backend = "lm_studio"
+        settings.llm.reasoning_mode = "off"
+        native = mock.Mock()
+        backend = llm.LocalLLM(settings, native_client=native)
+        with mock.patch.object(llm, "_DEFAULT_LLM", backend), mock.patch.object(
+            llm, "build_memory_context", return_value=""
+        ), mock.patch("ai.prompt_builder.datetime") as clock:
+            clock.now.return_value.astimezone.return_value.isoformat.return_value = "2026-12-11T12:00-05:00"
+            backend.load_short_term_history([("Hello", "Hi")])
+            draft = llm.prompt_preview("Again")
+            native.post.assert_not_called()
+            native.post.side_effect = RuntimeError("offline")
+            with self.assertRaises(RuntimeError):
+                backend.ask("Again")
+            sent = native.post.call_args.kwargs["json"]
+            self.assertEqual(draft, {key: sent[key] for key in ("model", "system_prompt", "input")})
+            self.assertEqual(llm.prompt_preview(), draft)
+            backend.load_short_term_history([])
+            self.assertIsNone(llm.prompt_preview())
+
     def test_health_and_status_do_not_load_heavy_service(self) -> None:
         health = self.client.get("/api/health")
         self.assertEqual(health.status_code, 200)

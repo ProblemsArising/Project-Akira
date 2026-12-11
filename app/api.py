@@ -29,7 +29,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -1162,6 +1162,25 @@ def create_app(
             media_type="text/html",
             headers={"Cache-Control": "no-store"},
         )
+
+    @application.get("/prompt-preview", include_in_schema=False)
+    def prompt_page() -> FileResponse:
+        return FileResponse(SETTINGS_WEB_ROOT / "prompt.html", headers={"Cache-Control": "no-store"})
+
+    @application.get("/api/prompt-preview", tags=["chat"])
+    def last_prompt() -> JSONResponse:
+        from ai.llm import prompt_preview
+
+        return JSONResponse(prompt_preview(), headers={"Cache-Control": "no-store"})
+
+    @application.post("/api/prompt-preview", tags=["chat"])
+    def draft_prompt(request: ChatRequest) -> JSONResponse:
+        from ai.llm import prompt_preview
+
+        message = request.message.strip()
+        if not message:
+            raise HTTPException(status_code=422, detail="Enter a message to preview.")
+        return JSONResponse(prompt_preview(message), headers={"Cache-Control": "no-store"})
 
     @application.get("/memory", include_in_schema=False)
     def memory_page() -> FileResponse:

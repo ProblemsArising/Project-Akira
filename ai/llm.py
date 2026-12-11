@@ -64,6 +64,7 @@ class LocalLLM:
             }
         ]
         self._lock = threading.RLock()
+        self._last_prompt: dict[str, Any] | None = None
 
     @property
     def info(self) -> LLMBackendInfo:
@@ -191,6 +192,7 @@ class LocalLLM:
             "store": False,
         }
 
+        self._last_prompt = {key: payload[key] for key in ("model", "system_prompt", "input")}
         headers = {"Content-Type": "application/json"}
         api_key = str(self.llm_settings.api_key or "").strip()
         if api_key and api_key.casefold() != "none":
@@ -223,6 +225,7 @@ class LocalLLM:
         """Clear current-run messages while preserving the system prompt."""
 
         with self._lock:
+            self._last_prompt = None
             self.messages = [
                 {
                     "role": "system",
@@ -249,6 +252,7 @@ class LocalLLM:
         """Replace short-term context with turns from a saved conversation."""
 
         with self._lock:
+            self._last_prompt = None
             self.messages = [
                 {
                     "role": "system",
@@ -299,6 +303,10 @@ class LocalLLM:
                 max_tokens=max_tokens,
             )
 
+        self._last_prompt = {
+            "model": self.llm_settings.model,
+            "messages": [dict(message) for message in api_messages],
+        }
         return self.client.chat.completions.create(
             model=self.llm_settings.model,
             messages=api_messages,
@@ -482,6 +490,34 @@ def create_llm_backend(
 _DEFAULT_LLM: LLMBackend | None = None
 _DEFAULT_FINGERPRINT: tuple[Any, ...] | None = None
 _DEFAULT_LOCK = threading.RLock()
+
+
+def prompt_preview(draft: str | None = None) -> dict[str, Any] | None:
+    """Inspect prompt fields only. Never start a backend or append to a chat."""
+    with _DEFAULT_LOCK:
+        backend = _DEFAULT_LLM
+    if isinstance(backend, LocalLLM):
+        if draft is None:
+            return backend._last_prompt
+        with backend._lock:
+            settings = backend.settings
+            personality = backend.messages[0]["content"]
+            history = [dict(item) for item in backend.messages[1:]]
+            native = backend._uses_native_lm_studio()
+    else:
+        if draft is None:
+            return None
+        settings = get_settings()
+        personality = get_personality(settings)
+        history = []
+        native = (settings.llm.backend == "lm_studio"
+                  and str(settings.llm.reasoning_mode or "auto").strip().casefold() != "auto")
+    history.append({"role": "user", "content": draft})
+    messages = build_prompt_messages(personality, history, build_memory_context(draft))
+    if native:
+        system, transcript = LocalLLM._native_transcript(messages)
+        return {"model": settings.llm.model, "system_prompt": system, "input": transcript}
+    return {"model": settings.llm.model, "messages": messages}
 
 
 def _settings_fingerprint(settings: AppSettings) -> tuple[Any, ...]:
