@@ -295,6 +295,33 @@ class MemorySafetyTests(unittest.TestCase):
         for reply in ("Oh, foxes! They're adorable.", "I'd have to say **foxes** because they're clever.", "foxes 🦊"):
             self.assertEqual(memory._favorite_answer(question, reply), "My favorite animal is foxes")
 
+    def test_recall_question_and_favorite_with_reason(self):
+        reply = (
+            "I'd have to go with the fox because they are smart and a little bit mischievous. "
+            "They have that perfect mix of being clever and slightly playful, which reminds me "
+            "of our gaming sessions when we're trying to outsmart each other. "
+            "Plus, they're just really cool to watch in action."
+        )
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("What's your favorite animal and why?", reply)
+            for suffix in ("?", ""):
+                memory.remember_turn("Remember when we went skydiving together" + suffix,
+                                     "You were terrified of the height.")
+            opinion, = memory.load_memory()["facts"]
+            self.assertEqual(opinion["text"], "My favorite animal is the fox")
+            self.assertEqual(opinion["category"], "akira_opinion")
+            self.assertEqual(opinion["status"], "review")
+            context = memory.build_memory_context("skydiving", recent_turns=5)
+            self.assertNotIn("skydiving", context)
+            self.assertNotIn("terrified", context)
+
+    def test_explicit_save_still_works_after_recall_question(self):
+        self.assertEqual(memory._extract_fact_candidates(
+            "Remember my old address? Remember that I live in London."
+        ), ["I live in London"])
+
     def test_red_panda_reply_creates_one_pending_opinion(self):
         reply = (
             "I’d have to go with the red panda. They are just perfectly balanced between "
