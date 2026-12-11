@@ -130,7 +130,7 @@ The `memory` section controls the JSON path and retention/context limits:
 ```json
 {
   "memory": {
-    "file": "data/memories.json",
+    "file": "data/memories.db",
     "max_turns": 300,
     "max_facts": 200,
     "max_context_chars": 2500,

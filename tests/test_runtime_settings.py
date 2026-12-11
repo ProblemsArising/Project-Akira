@@ -236,7 +236,8 @@ class RuntimeSettingsTests(unittest.TestCase):
             memory.remember_turn("one", "first")
             memory.remember_turn("two", "second")
 
-        saved = json.loads(memory_file.read_text(encoding="utf-8"))
+        self.assertTrue(memory_file.with_suffix(".db").is_file())
+        saved = memory.load_memory()
         self.assertEqual(len(saved["turns"]), 1)
         self.assertEqual(saved["turns"][0]["user"], "two")
 

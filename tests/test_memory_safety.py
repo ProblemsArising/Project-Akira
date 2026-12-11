@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -118,6 +119,53 @@ class MemorySafetyTests(unittest.TestCase):
                 len(list(path.parent.glob("memories.pre-memory-safety-*.json"))),
                 1,
             )
+
+    def test_sqlite_import_preserves_source_order_metadata_and_clear(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "memories.db"
+            legacy = database.with_suffix(".json")
+            original = json.dumps({
+                "schema_version": 2,
+                "custom": {"language": "日本語"},
+                "facts": [{"text": "green tea", "source": "manual", "custom": 42}],
+                "turns": [{"user": "first"}, {"user": "second"}],
+            }).encode()
+            legacy.write_bytes(original)
+            with mock.patch.object(memory, "_memory_file", return_value=database):
+                first = memory.load_memory()
+                self.assertEqual(first, memory.load_memory())
+                self.assertEqual(first["facts"][0]["custom"], 42)
+                self.assertEqual(first["custom"], {"language": "日本語"})
+                self.assertEqual(first["turns"], [{"user": "first"}, {"user": "second"}])
+                memory.clear_memory()
+                self.assertEqual(memory.load_memory(), memory._blank_memory())
+            self.assertEqual(legacy.read_bytes(), original)
+
+    def test_interrupted_import_can_retry_after_repair(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = Path(directory) / "memories.json"
+            legacy.write_text("{", encoding="utf-8")
+            with mock.patch.object(memory, "_memory_file", return_value=legacy):
+                with self.assertRaises(json.JSONDecodeError):
+                    memory.load_memory()
+                self.assertEqual(legacy.read_text(encoding="utf-8"), "{")
+                legacy.write_text('{"turns": [{"user": "recovered"}]}', encoding="utf-8")
+                self.assertEqual(memory.load_memory()["turns"], [{"user": "recovered"}])
+
+    def test_concurrent_first_use_preserves_turns_and_deduplicates_facts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = Path(directory) / "memory.json"
+            legacy.write_text('{"turns": [{"user": "original"}]}', encoding="utf-8")
+            with mock.patch.object(memory, "_memory_file", return_value=legacy), mock.patch.object(
+                memory, "get_settings", return_value=self.settings()
+            ):
+                with ThreadPoolExecutor(max_workers=6) as workers:
+                    list(workers.map(lambda i: memory.remember_turn("codeword pineapple", str(i)), range(12)))
+                saved = memory.load_memory()
+            self.assertEqual(saved["turns"][0], {"user": "original"})
+            self.assertCountEqual([t["assistant"] for t in saved["turns"][1:]], map(str, range(12)))
+            self.assertEqual(len(saved["facts"]), 1)
+            self.assertEqual(saved["facts"][0]["times_seen"], 12)
 
     def test_remember_turn_stores_auditable_fact_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
