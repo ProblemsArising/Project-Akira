@@ -33,6 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai import memory
 from app.backend_health import check_backend_health
 from app.avatar_models import (
     AvatarModelInfo,
@@ -332,6 +333,11 @@ class StrictModel(BaseModel):
     """Base request/response model that rejects accidental unknown fields."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class OpinionRequest(StrictModel):
+    text: str = Field(min_length=1)
+    previous_text: str | None = None
 
 
 class HealthResponse(StrictModel):
@@ -2400,6 +2406,19 @@ def create_app(
             {"context_reset": context_reset},
         )
         return LlamaCppRuntimeStatusResponse(**snapshot)
+
+    @application.get("/api/opinions", tags=["memory"])
+    def list_opinions() -> list[str]:
+        return memory.list_opinions()
+
+    @application.post("/api/opinions", tags=["memory"])
+    def save_opinion(payload: OpinionRequest) -> str:
+        try:
+            return memory.save_opinion(payload.text, payload.previous_text)
+        except KeyError as error:
+            raise HTTPException(status_code=409, detail=error.args[0]) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @application.get(
         "/api/personalities",

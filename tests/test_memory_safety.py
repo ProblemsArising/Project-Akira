@@ -184,6 +184,20 @@ class MemorySafetyTests(unittest.TestCase):
                 self.assertEqual(fact["status"], "review")
                 self.assertEqual(memory.load_memory()["facts"], [fact])
 
+    def test_opinion_edit_persists_without_changing_user_fact(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.add_fact("Tea is best")
+            memory.save_opinion("Tea is best")
+            memory.save_opinion("Coffee is best", previous_text="Tea is best")
+            self.assertEqual(memory.list_opinions(), ["Coffee is best"])
+            with self.assertRaises(KeyError):
+                memory.save_opinion("Water is best", previous_text="Tea is best")
+            context = memory.build_memory_context("best")
+            self.assertIn("Akira's opinions:\n- Coffee is best", context)
+            self.assertIn("Long-term facts/preferences:\n- Tea is best", context)
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

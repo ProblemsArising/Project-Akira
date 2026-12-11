@@ -417,9 +417,46 @@ def add_fact(text: str, source: str = "manual", *, category: MemoryCategory | No
         _trim_facts(db)
 
 
+def list_opinions() -> list[str]:
+    return [fact["text"] for fact in load_memory()["facts"]
+            if isinstance(fact, dict) and fact.get("category") == MemoryCategory.AKIRA_OPINION
+            and fact.get("status", "active") == "active"]
+
+
+def save_opinion(text: str, previous_text: str | None = None) -> str:
+    """Create an opinion or replace its current wording in one transaction."""
+    text = text.strip()
+    if not text:
+        raise ValueError("An opinion needs text.")
+    category = MemoryCategory.AKIRA_OPINION
+    with _memory_db(write=True) as db:
+        match = (" FROM facts WHERE lookup_key = ? AND json_extract(record, '$.category') = ? "
+                 "AND COALESCE(json_extract(record, '$.status'), 'active') = 'active'")
+        if previous_text is None:
+            existing = db.execute("SELECT record" + match, (_normalize(text), category)).fetchone()
+            if existing:
+                return json.loads(existing[0])["text"]
+            _store_fact(db, text, source="manual", kind="opinion", confidence=1.0, category=category)
+            return text
+        row = db.execute("SELECT id, record" + match, (_normalize(previous_text), category)).fetchone()
+        if row is None or json.loads(row[1])["text"] != previous_text:
+            raise KeyError("The opinion has changed or no longer exists.")
+        conflict = db.execute("SELECT id" + match + " AND id != ?",
+                              (_normalize(text), category, row[0])).fetchone()
+        if conflict:
+            raise ValueError("Another opinion already has that wording.")
+        fact = json.loads(row[1])
+        fact.update(text=text, source="manual", source_text=text, last_seen=_now())
+        db.execute("UPDATE facts SET lookup_key = ?, record = ? WHERE id = ?",
+                   (_normalize(text), json.dumps(fact), row[0]))
+    return text
+
+
 def _trim_facts(db: sqlite3.Connection) -> None:
     db.execute(
-        "DELETE FROM facts WHERE id IN (SELECT id FROM facts ORDER BY id DESC LIMIT -1 OFFSET ?)",
+        "DELETE FROM facts WHERE id IN (SELECT id FROM facts "
+        "WHERE json_extract(record, '$.category') IS NOT 'akira_opinion' "
+        "ORDER BY id DESC LIMIT -1 OFFSET ?)",
         (max(0, int(get_settings().memory.max_facts)),),
     )
 
@@ -678,9 +715,12 @@ def build_memory_context(
 
     lines: list[str] = []
 
-    if relevant_facts:
-        lines.append("Long-term facts/preferences:")
-        for fact in relevant_facts:
+    for is_opinion, heading in ((False, "Long-term facts/preferences:"), (True, "Akira's opinions:")):
+        group = [fact for fact in relevant_facts
+                 if (fact.get("category") == MemoryCategory.AKIRA_OPINION) == is_opinion]
+        if group:
+            lines.append(heading)
+        for fact in group:
             lines.append(f"- {fact.get('text', '')}")
 
     if relevant_old:
