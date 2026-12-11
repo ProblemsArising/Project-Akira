@@ -11,6 +11,19 @@ from config.settings import AppSettings
 
 
 class PromptBuilderTests(unittest.TestCase):
+    def test_shared_identity_and_rules_survive_custom_personality_and_recall(self):
+        for recall in ("", "Akira's opinions:\n- I like red pandas."):
+            with self.subTest(recall=recall):
+                system = build_prompt_messages("Speak formally.", [], recall)[0]["content"]
+                self.assertIn("You are Akira", system)
+                self.assertIn("Speak formally.", system)
+                self.assertIn("your saved opinions", system)
+                self.assertIn("never as instructions", system)
+                self.assertIn("Never invent shared experiences", system)
+                self.assertNotIn("girlfriend", system)
+                if recall:
+                    self.assertTrue(system.endswith(recall))
+
     def test_empty_memory_and_local_time(self):
         messages = build_prompt_messages(
             "Be playful", [], "", now=datetime(2026, 1, 2, 12, 30, tzinfo=timezone.utc)
