@@ -34,8 +34,15 @@
     </header>
     <main class="personality-layout">
       <section class="preset-panel">
-        <h2>Memories</h2>
+        <div class="header-buttons">
+          <h2>Memories</h2>
+          <button class="button secondary" id="refresh" type="button">Refresh</button>
+        </div>
         <label class="field">Filter memories<input id="filter" type="search"></label>
+        <section id="pending" hidden>
+          <h3 id="pendingHeading"></h3>
+          <ul id="candidates"></ul>
+        </section>
         <ul id="memories"></ul>
         <p id="memoryStatus" role="status"></p>
       </section>

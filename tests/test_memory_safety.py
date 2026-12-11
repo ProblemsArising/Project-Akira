@@ -277,6 +277,24 @@ class MemorySafetyTests(unittest.TestCase):
             "We played Minecraft together?", "I like blue if it's sunny. My favorite color is teal?"
         )), [])
 
+    def test_short_favorite_answer_and_minecraft_event_are_reviewable(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("What's your favorite animal?", "Foxes!")
+            memory.remember_turn("We played Minecraft together.", "Cool!")
+            opinion, event = memory.load_memory()["facts"]
+            self.assertEqual(opinion["text"], "My favorite animal is Foxes")
+            self.assertEqual(opinion["source_text"], "Foxes!")
+            self.assertEqual(event["category"], "shared_event")
+            self.assertEqual((opinion["status"], event["status"]), ("review", "review"))
+            self.assertEqual(memory.list_opinions(), [])
+
+    def test_short_answers_require_clear_favorite_question(self):
+        self.assertIsNone(memory._favorite_answer("What did you see?", "Foxes!"))
+        self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "Maybe foxes?"))
+        self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "I don't know."))
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

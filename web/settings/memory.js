@@ -54,6 +54,8 @@ function provenance(record) {
 
 function renderMemories() {
   const list = byId("memories");
+  const candidates = byId("candidates");
+  candidates.replaceChildren();
   list.replaceChildren();
   const query = byId("filter").value.trim().toLowerCase();
   for (const memory of memories) {
@@ -63,9 +65,13 @@ function renderMemories() {
     const detail = document.createElement("small");
     detail.textContent = description;
     item.append(memory.text, document.createElement("br"), detail, provenance(memory));
-    list.append(item);
+    if (memory.status === "review") candidates.prepend(item);
+    else list.append(item);
   }
-  byId("memoryStatus").textContent = list.children.length ? "" : query ? "No matching memories." : "No saved memories.";
+  const count = candidates.children.length;
+  byId("pending").hidden = count === 0;
+  byId("pendingHeading").textContent = "Pending review (" + count + ")";
+  byId("memoryStatus").textContent = count || list.children.length ? "" : query ? "No matching memories." : "No saved memories.";
 }
 
 async function refreshOpinions() {
@@ -120,7 +126,15 @@ byId("editor").onsubmit = async event => {
     byId("opinions").inert = false;
   }
 };
-refreshOpinions().catch(error => {
-  byId("memoryStatus").textContent = error.message;
-  byId("status").textContent = error.message;
-});
+async function reloadMemories() {
+  byId("refresh").disabled = true;
+  try {
+    await refreshOpinions();
+  } catch (error) {
+    byId("memoryStatus").textContent = error.message;
+  } finally {
+    byId("refresh").disabled = false;
+  }
+}
+byId("refresh").onclick = reloadMemories;
+window.addEventListener("pageshow", reloadMemories);
