@@ -32,6 +32,10 @@ function provenance(record) {
     return source || "Unknown";
   };
   for (const [label, value] of [
+    ...(record.superseded_by ? [
+      ["Replaced by", record.superseded_by],
+      ["Replaced on", record.superseded_at],
+    ] : []),
     ["Confidence", record.confidence],
     ["Importance", record.importance],
     ["Original source", sourceName(record.origin_source, record.origin_explicit)],

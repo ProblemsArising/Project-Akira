@@ -359,6 +359,46 @@ def _fact_entry(
     return entry
 
 
+def _conflict_key(text: str) -> tuple[str, str] | None:
+    """Recognize single-valued statements and opposite likes about one subject."""
+    text = _normalize(_clean_fact_text(text)).replace("favourite", "favorite")
+    single = re.fullmatch(
+        r"(?:the )?(codeword|my favorite color|my name|my birthday|my timezone|my time zone)"
+        r" is (?:now )?(.+)", text
+    )
+    if single:
+        field, value = single.groups()
+        if re.search(r"\b(?:not|maybe|if|or|and|unless|when|probably)\b", value):
+            return None
+        return field.replace("time zone", "timezone"), value
+    preference = re.fullmatch(r"i (like|dislike|don't like|do not like) (.+)", text)
+    if preference:
+        verb, subject = preference.groups()
+        return "like " + subject, "yes" if verb == "like" else "no"
+    return None
+
+
+def _supersede_conflicts(
+    db: sqlite3.Connection, text: str, category: MemoryCategory
+) -> None:
+    if category not in (MemoryCategory.USER_FACT, MemoryCategory.USER_PREFERENCE):
+        return
+    incoming = _conflict_key(text)
+    if incoming is None:
+        return
+    rows = db.execute(
+        "SELECT id, record FROM facts WHERE json_extract(record, '$.category') = ? "
+        "AND coalesce(json_extract(record, '$.status'), 'active') = 'active'",
+        (category.value,),
+    ).fetchall()
+    for row_id, record in rows:
+        fact = json.loads(record)
+        previous = _conflict_key(str(fact.get("text", "")))
+        if previous and previous[0] == incoming[0] and previous[1] != incoming[1]:
+            fact.update(status="superseded", superseded_by=text, superseded_at=_now())
+            db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row_id))
+
+
 def _store_fact(
     db: sqlite3.Connection,
     fact_text: str,
@@ -372,6 +412,7 @@ def _store_fact(
 ) -> bool:
     normalized = _normalize(fact_text)
     category = _category_for(kind, fact_text) if category is None else MemoryCategory(category)
+    _supersede_conflicts(db, fact_text, category)
     row = db.execute(
         "SELECT id, record FROM facts WHERE lookup_key = ? "
         "AND json_extract(record, '$.category') = ? ORDER BY id LIMIT 1", (normalized, category.value)
@@ -394,6 +435,8 @@ def _store_fact(
         )
         fact.pop("review_reason", None)
         fact.pop("forgotten_at", None)
+        fact.pop("superseded_by", None)
+        fact.pop("superseded_at", None)
         if source == "auto":
             fact["extraction_version"] = FACT_EXTRACTION_VERSION
         if source_text:
@@ -716,6 +759,16 @@ def build_memory_context(
         if isinstance(fact, dict) and fact.get("status", "active") == "active"
     ]
     turns = memory.get("turns", [])
+    stale = {
+        _normalize(fact["text"]) for fact in memory["facts"]
+        if isinstance(fact, dict) and fact.get("status") == "superseded"
+    }
+    if stale:
+        turns = [
+            turn for turn in turns
+            if isinstance(turn, dict) and not any(_normalize(candidate.text) in stale
+                       for candidate in _extract_fact_records(turn.get("user", "")))
+        ]
 
     relevant_facts = sorted(
         facts,
