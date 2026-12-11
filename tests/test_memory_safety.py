@@ -215,6 +215,21 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertEqual(opinion["source_text"], "Violet")
             self.assertRegex(opinion["created_at"], r"[+-]\d{2}:\d{2}$")
 
+    def test_importance_persists_and_breaks_relevance_ties(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("I like iced tea.", "Okay")
+            memory.remember_turn("Remember that I like hot tea.", "Okay")
+            memory.remember_turn("I like hot tea.", "Okay")
+            iced, hot = memory.load_memory()["facts"]
+            self.assertGreater(hot["importance"], iced["importance"])
+            self.assertEqual(hot["confidence"], iced["confidence"])
+            context = memory.build_memory_context("tea", recent_turns=0, relevant_limit=1)
+            self.assertIn("- I like hot tea", context)
+            context = memory.build_memory_context("iced tea", recent_turns=0, relevant_limit=1)
+            self.assertIn("- I like iced tea", context)
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

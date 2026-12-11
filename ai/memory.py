@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import sqlite3
@@ -191,12 +192,35 @@ def _category_for(kind: str, text: str) -> MemoryCategory:
     return MemoryCategory.USER_FACT
 
 
+def _default_importance(category: MemoryCategory, source: str, explicit: bool) -> float:
+    if explicit:
+        return 0.9
+    if category == MemoryCategory.TEMPORARY_CONTEXT:
+        return 0.25
+    return 0.8 if source == "manual" else 0.5
+
+
+def _bounded_score(value: Any, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return round(max(0.0, min(1.0, number)), 2) if math.isfinite(number) else default
+
+
 def _categorize(fact: dict[str, Any]) -> dict[str, Any]:
     if "category" in fact:
         category = MemoryCategory(fact["category"])
     else:
         category = _category_for(fact.get("kind", ""), str(fact.get("text", "")))
-    return {**fact, "category": category.value}
+    source = fact.get("source", "")
+    importance = _default_importance(category, source, fact.get("explicit") or fact.get("origin_explicit"))
+    confidence = 0.0 if fact.get("status") == "review" else (1.0 if source == "manual" else 0.7)
+    return {
+        **fact, "category": category.value,
+        "importance": _bounded_score(fact.get("importance"), importance),
+        "confidence": _bounded_score(fact.get("confidence"), confidence),
+    }
 
 
 def _insert_fact(db: sqlite3.Connection, fact: Any) -> None:
@@ -252,20 +276,20 @@ def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database, timeout=15)) as db, db:
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        if db.execute("PRAGMA user_version").fetchone()[0] < 2:
             if not write:
                 # Release the read lock before competing to perform the import.
                 db.rollback()
                 db.execute("BEGIN IMMEDIATE")
             if not _store_exists(db):
                 _initialize_store(db, legacy)
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            if db.execute("PRAGMA user_version").fetchone()[0] < 2:
                 for row_id, record in db.execute("SELECT id, record FROM facts").fetchall():
                     fact = json.loads(record)
-                    if isinstance(fact, dict) and "category" not in fact:
+                    if isinstance(fact, dict):
                         db.execute("UPDATE facts SET record = ? WHERE id = ?",
                                    (json.dumps(_categorize(fact)), row_id))
-                db.execute("PRAGMA user_version = 1")
+                db.execute("PRAGMA user_version = 2")
         yield db
 
 
@@ -354,6 +378,7 @@ def _store_fact(
     ).fetchone()
     if row:
         fact = json.loads(row[1])
+        fact["importance"] = max(fact["importance"], _default_importance(category, source, explicit))
         fact["explicit"] = explicit
         fact["last_seen"] = _now()
         fact["times_seen"] = int(fact.get("times_seen", 1)) + 1
@@ -450,7 +475,8 @@ def save_opinion(text: str, previous_text: str | None = None) -> str:
         if conflict:
             raise ValueError("Another opinion already has that wording.")
         fact = json.loads(row[1])
-        fact.update(text=text, source="manual", source_text=text, last_seen=_now())
+        fact.update(text=text, source="manual", source_text=text, last_seen=_now(), confidence=1.0,
+                    importance=max(fact["importance"], _default_importance(category, "manual", False)))
         db.execute("UPDATE facts SET lookup_key = ?, record = ? WHERE id = ?",
                    (_normalize(text), json.dumps(fact), row[0]))
     return text
@@ -695,7 +721,8 @@ def build_memory_context(
         facts,
         key=lambda fact: (
             _score(user_text, fact.get("text", "")),
-            float(fact.get("confidence", 0.0)),
+            fact["importance"],
+            fact["confidence"],
             fact.get("last_seen", ""),
         ),
         reverse=True,
