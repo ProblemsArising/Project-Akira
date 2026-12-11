@@ -1118,9 +1118,14 @@ def build_memory_context(
         return True
 
     # Keep retrieval order across categories and never separate a label from its entry.
+    headings = {
+        MemoryCategory.AKIRA_OPINION: "Akira's opinions:",
+        MemoryCategory.SHARED_EVENT: "Shared experiences:",
+        MemoryCategory.RELATIONSHIP_CONTEXT: "Relationship context:",
+        MemoryCategory.TEMPORARY_CONTEXT: "Temporary context:",
+    }
     for fact in relevant_facts:
-        opinion = fact.get("category") == MemoryCategory.AKIRA_OPINION
-        heading = "Akira's opinions:" if opinion else "Long-term facts/preferences:"
+        heading = headings.get(fact.get("category"), "Long-term facts/preferences:")
         include(heading, f"- {fact['text']}")
 
     for turn in relevant_old:
