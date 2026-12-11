@@ -949,7 +949,9 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
         )
 
 
-def _retrieve_facts(db: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
+def _retrieve_facts(
+    db: sqlite3.Connection, query: str, limit: int, *, matches_only: bool = False
+) -> list[dict[str, Any]]:
     if not limit:
         return []
     # Quote individual words so punctuation and FTS operators are always literal.
@@ -966,7 +968,7 @@ def _retrieve_facts(db: sqlite3.Connection, query: str, limit: int) -> list[dict
                      json_extract(record, '$.last_seen') DESC, facts.id
             LIMIT ?
         """, (expression, limit)).fetchall()
-        if rows:
+        if rows or matches_only:
             return [json.loads(row[0]) for row in rows]
 
     # Preserve general recall for conversational prompts with no lexical hits.
@@ -975,12 +977,39 @@ def _retrieve_facts(db: sqlite3.Connection, query: str, limit: int) -> list[dict
         WHERE coalesce(json_extract(record, '$.status'), 'active') = 'active'
     """)
     facts = [json.loads(row[0]) for row in rows]
+    if matches_only:
+        facts = [fact for fact in facts if isinstance(fact, dict) and _score(query, fact.get("text", ""))]
     return sorted(
         (fact for fact in facts if isinstance(fact, dict)),
         key=lambda fact: (_score(query, fact.get("text", "")), fact["importance"],
                           fact["confidence"], fact.get("last_seen", "")),
         reverse=True,
     )[:limit]
+
+
+def _fuse_rankings(
+    lexical: list[dict[str, Any]], semantic: list[dict[str, Any]], limit: int
+) -> list[dict[str, Any]]:
+    """Use reciprocal rank fusion so BM25 and cosine scores need no shared scale."""
+    scores: dict[tuple[str, str], float] = {}
+    records: dict[tuple[str, str], dict[str, Any]] = {}
+    for ranking in (lexical, semantic):
+        seen = set()
+        for rank, fact in enumerate(ranking, start=1):
+            key = (fact["category"], _normalize(fact["text"]))
+            if key in seen:
+                continue
+            seen.add(key)
+            records[key] = fact
+            scores[key] = scores.get(key, 0.0) + 1.0 / (10 + rank)
+
+    ordered = sorted(
+        records,
+        key=lambda key: (scores[key], records[key]["importance"], records[key]["confidence"],
+                         records[key].get("last_seen", "")),
+        reverse=True,
+    )
+    return [records[key] for key in ordered[:limit]]
 
 
 def build_memory_context(
@@ -992,6 +1021,7 @@ def build_memory_context(
     settings = get_settings().memory
     recent_turns = max(0, int(settings.recent_turns if recent_turns is None else recent_turns))
     relevant_limit = max(0, int(settings.relevant_limit if relevant_limit is None else relevant_limit))
+    candidate_limit = 2 * relevant_limit
     semantic_facts = []
     if relevant_limit and getattr(settings, "embeddings_enabled", False) and settings.embedding_model.strip():
         with _memory_db() as db:
@@ -1002,7 +1032,7 @@ def build_memory_context(
             active = [json.loads(row[0]) for row in records]
         # Release SQLite locks before contacting the local model.
         semantic_facts = semantic_search(
-            user_text, active, relevant_limit, settings.embedding_port, settings.embedding_model
+            user_text, active, candidate_limit, settings.embedding_port, settings.embedding_model
         )
     with _memory_db() as db:
         if semantic_facts:
@@ -1011,7 +1041,11 @@ def build_memory_context(
                 "SELECT record FROM facts WHERE coalesce(json_extract(record, '$.status'), 'active') = 'active'"
             )}
             semantic_facts = [fact for fact in semantic_facts if review_token(fact) in current]
-        relevant_facts = semantic_facts or _retrieve_facts(db, user_text, relevant_limit)
+        if semantic_facts:
+            lexical = _retrieve_facts(db, user_text, candidate_limit, matches_only=True)
+            relevant_facts = _fuse_rankings(lexical, semantic_facts, relevant_limit)
+        else:
+            relevant_facts = _retrieve_facts(db, user_text, relevant_limit)
         inactive = [json.loads(row[0]) for row in db.execute(
             "SELECT record FROM facts WHERE json_extract(record, '$.status') != 'active'"
         )]
