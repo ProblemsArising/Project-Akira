@@ -474,6 +474,23 @@ class MemorySafetyTests(unittest.TestCase):
             fact, opinion = memory.load_memory()["facts"]
             self.assertEqual(memory._fuse_rankings([fact, fact], [fact, opinion], 3), [fact, opinion])
 
+    def test_ranked_context_keeps_opinion_before_fact_and_drops_long_history(self):
+        settings = self.settings()
+        ranked = [
+            {"text": "I like red pandas.", "category": memory.MemoryCategory.AKIRA_OPINION},
+            {"text": "User likes cats."},
+        ]
+        expected = "Akira's opinions:\n- I like red pandas.\nLong-term facts/preferences:\n- User likes cats."
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ), mock.patch.object(memory, "get_settings", return_value=settings), mock.patch.object(
+            memory, "_retrieve_facts", return_value=ranked
+        ):
+            memory.save_memory({"facts": [], "turns": [{"user": "long " * 100}]})
+            for limit, result in [(len(expected), expected), (len(expected) - 1, expected.split("\nLong")[0]), (0, "")]:
+                settings.memory.max_context_chars = limit
+                self.assertEqual(memory.build_memory_context("animals", recent_turns=1), result)
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
