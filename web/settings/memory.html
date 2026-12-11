@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Memory &amp; Opinions · Project Akira</title>
+  <link rel="stylesheet" href="/static/personalities/styles.css">
+  <link rel="stylesheet" href="/static/settings/memory.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <h1>Project Akira</h1>
+          <p>Local AI companion</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <nav class="topnav" aria-label="Primary navigation">
+          <a href="/">Chat</a>
+          <a href="/history">History</a>
+          <a href="/personalities">Personalities</a>
+          <a class="active" aria-current="page" href="/memory">Memory &amp; Opinions</a>
+          <a href="/models">Models</a>
+          <a href="/audio">Audio</a>
+          <a href="/discord">Discord</a>
+          <a href="/settings">Settings</a>
+        </nav>
+      </div>
+    </header>
+    <main class="personality-layout">
+      <section class="preset-panel">
+        <h2>Memories</h2>
+        <label class="field">Filter memories<input id="filter" type="search"></label>
+        <ul id="memories"></ul>
+        <p id="memoryStatus" role="status"></p>
+      </section>
+      <section class="editor-panel editor-form">
+        <h2>Akira’s opinions</h2>
+        <ul id="opinions"></ul>
+        <form id="editor">
+          <label class="field"><span id="label">New opinion</span>
+            <textarea id="wording" rows="3" required></textarea>
+          </label>
+          <button class="button primary" type="submit">Save opinion</button>
+          <button class="button secondary" id="cancel" type="button" hidden>Cancel edit</button>
+        </form>
+        <p id="status" role="status"></p>
+      </section>
+    </main>
+  </div>
+  <script src="/static/settings/memory.js" defer></script>
+</body>
+</html>
