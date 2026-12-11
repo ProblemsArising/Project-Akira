@@ -117,6 +117,9 @@
     "max_facts": 200,
     "max_context_chars": 2500,
     "recent_turns": 6,
-    "relevant_limit": 6
+    "relevant_limit": 6,
+    "embeddings_enabled": false,
+    "embedding_model": "",
+    "embedding_port": 1234
   }
 }

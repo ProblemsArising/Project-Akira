@@ -82,6 +82,7 @@ _RANGES: dict[tuple[str, str], tuple[float | None, float | None]] = {
     ("avatar", "mouth_fps"): (1, 240),
     ("avatar", "idle_face_fps"): (1, 240),
     ("avatar", "pose_fps"): (1, 240),
+    ("memory", "embedding_port"): (1, 65535),
     ("memory", "max_turns"): (1, 100000),
     ("memory", "max_facts"): (1, 100000),
     ("memory", "max_context_chars"): (100, 1000000),

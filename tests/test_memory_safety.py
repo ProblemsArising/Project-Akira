@@ -398,6 +398,47 @@ class MemorySafetyTests(unittest.TestCase):
                 memory.manage_memory(memory.review_token(fact), action)
                 self.assertEqual(indexed(), expected)
 
+    def test_local_embeddings_rank_related_words_and_skip_forgotten_records(self):
+        settings = self.settings()
+        settings.memory.embeddings_enabled = True
+        settings.memory.embedding_model = "test-model"
+        settings.memory.embedding_port = 1234
+        vectors = {"automobile": [1, 0], "car": [1, 0], "tea": [0, 1]}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ), mock.patch.object(memory, "get_settings", return_value=settings), mock.patch(
+            "ai.embeddings._embed", side_effect=lambda port, model, texts: [vectors[t] for t in texts]
+        ) as embed:
+            memory.add_fact("tea")
+            memory.add_fact("car")
+            memory.save_opinion("hidden")
+            memory.manage_memory(memory.review_token(memory.load_memory()["facts"][-1]), "forget")
+            context = memory.build_memory_context("automobile", relevant_limit=1)
+            self.assertIn("- car", context)
+            self.assertNotIn("tea", context)
+            self.assertNotIn("hidden", str(embed.call_args_list))
+            embed.reset_mock()
+            memory.build_memory_context("automobile")
+            embed.assert_called_once_with(1234, "test-model", ["automobile"])
+
+    def test_embedding_failure_uses_fts_and_disabled_search_stays_offline(self):
+        settings = self.settings()
+        settings.memory.embeddings_enabled = False
+        settings.memory.embedding_model = "test-model"
+        settings.memory.embedding_port = 1234
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ), mock.patch.object(memory, "get_settings", return_value=settings), mock.patch(
+            "ai.embeddings._embed", side_effect=TimeoutError
+        ) as embed:
+            memory.add_fact("hiking")
+            memory.add_fact("tea")
+            expected = memory.build_memory_context("hike")
+            embed.assert_not_called()
+            settings.memory.embeddings_enabled = True
+            self.assertEqual(memory.build_memory_context("hike"), expected)
+            self.assertTrue(embed.called)
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
