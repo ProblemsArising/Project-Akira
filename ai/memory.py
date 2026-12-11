@@ -266,6 +266,28 @@ def _initialize_store(db: sqlite3.Connection, legacy: Path) -> None:
     _replace_memory(db, memory)
 
 
+def _create_search_index(db: sqlite3.Connection) -> None:
+    """Backfill active facts and keep the index in the same transaction as edits."""
+    db.execute("CREATE VIRTUAL TABLE memory_fts USING fts5(text, tokenize='porter unicode61')")
+    db.execute("""
+        INSERT INTO memory_fts(rowid, text)
+        SELECT id, json_extract(record, '$.text') FROM facts
+        WHERE coalesce(json_extract(record, '$.status'), 'active') = 'active'
+    """)
+    for event in ("INSERT", "UPDATE", "DELETE"):
+        statements = []
+        if event != "INSERT":
+            statements.append("DELETE FROM memory_fts WHERE rowid = old.id;")
+        if event != "DELETE":
+            statements.append("""
+                INSERT INTO memory_fts(rowid, text)
+                SELECT new.id, json_extract(new.record, '$.text')
+                WHERE coalesce(json_extract(new.record, '$.status'), 'active') = 'active';
+            """)
+        db.execute(f"CREATE TRIGGER memory_fts_{event} AFTER {event} ON facts "
+                   f"BEGIN {' '.join(statements)} END")
+
+
 @contextmanager
 def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
     configured = _memory_file()
@@ -278,7 +300,15 @@ def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database, timeout=15)) as db, db:
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+        has_fts = db.execute("SELECT 1 FROM pragma_module_list WHERE name='fts5'").fetchone()
+        target_version = 3 if has_fts else 2
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if not has_fts and write and version == 3:
+            # An older SQLite build cannot execute triggers referencing FTS5.
+            for event in ("INSERT", "UPDATE", "DELETE"):
+                db.execute(f"DROP TRIGGER IF EXISTS memory_fts_{event}")
+            db.execute("PRAGMA user_version = 2")
+        if version < target_version:
             if not write:
                 # Release the read lock before competing to perform the import.
                 db.rollback()
@@ -292,6 +322,12 @@ def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
                         db.execute("UPDATE facts SET record = ? WHERE id = ?",
                                    (json.dumps(_categorize(fact)), row_id))
                 db.execute("PRAGMA user_version = 2")
+            if has_fts and db.execute("PRAGMA user_version").fetchone()[0] < 3:
+                for event in ("INSERT", "UPDATE", "DELETE"):
+                    db.execute(f"DROP TRIGGER IF EXISTS memory_fts_{event}")
+                db.execute("DROP TABLE IF EXISTS memory_fts")
+                _create_search_index(db)
+                db.execute("PRAGMA user_version = 3")
         yield db
 
 
@@ -912,6 +948,40 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
         )
 
 
+def _retrieve_facts(db: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
+    if not limit:
+        return []
+    # Quote individual words so punctuation and FTS operators are always literal.
+    words = dict.fromkeys(word for word in re.findall(r"[^\W_]+", query.lower())
+                          if len(word) >= 2 and word not in STOPWORDS)
+    expression = " OR ".join(f'"{word}"' for word in list(words)[:64])
+    if expression and db.execute("SELECT 1 FROM pragma_module_list WHERE name='fts5'").fetchone():
+        rows = db.execute("""
+            SELECT facts.record FROM memory_fts JOIN facts ON facts.id = memory_fts.rowid
+            WHERE memory_fts MATCH ?
+              AND coalesce(json_extract(facts.record, '$.status'), 'active') = 'active'
+            ORDER BY rank, json_extract(record, '$.importance') DESC,
+                     json_extract(record, '$.confidence') DESC,
+                     json_extract(record, '$.last_seen') DESC, facts.id
+            LIMIT ?
+        """, (expression, limit)).fetchall()
+        if rows:
+            return [json.loads(row[0]) for row in rows]
+
+    # Preserve general recall for conversational prompts with no lexical hits.
+    rows = db.execute("""
+        SELECT record FROM facts
+        WHERE coalesce(json_extract(record, '$.status'), 'active') = 'active'
+    """)
+    facts = [json.loads(row[0]) for row in rows]
+    return sorted(
+        (fact for fact in facts if isinstance(fact, dict)),
+        key=lambda fact: (_score(query, fact.get("text", "")), fact["importance"],
+                          fact["confidence"], fact.get("last_seen", "")),
+        reverse=True,
+    )[:limit]
+
+
 def build_memory_context(
     user_text: str,
     recent_turns: int | None = None,
@@ -921,15 +991,14 @@ def build_memory_context(
     settings = get_settings().memory
     recent_turns = max(0, int(settings.recent_turns if recent_turns is None else recent_turns))
     relevant_limit = max(0, int(settings.relevant_limit if relevant_limit is None else relevant_limit))
-    memory = load_memory()
-    facts = [
-        fact
-        for fact in memory.get("facts", [])
-        if isinstance(fact, dict) and fact.get("status", "active") == "active"
-    ]
-    turns = memory.get("turns", [])
+    with _memory_db() as db:
+        relevant_facts = _retrieve_facts(db, user_text, relevant_limit)
+        inactive = [json.loads(row[0]) for row in db.execute(
+            "SELECT record FROM facts WHERE json_extract(record, '$.status') != 'active'"
+        )]
+        turns = [json.loads(row[0]) for row in db.execute("SELECT record FROM turns ORDER BY id")]
     forgotten = [
-        _normalize(fact["text"]) for fact in memory["facts"]
+        _normalize(fact["text"]) for fact in inactive
         if isinstance(fact, dict) and fact.get("status") == "forgotten"
     ]
     if forgotten:
@@ -937,7 +1006,7 @@ def build_memory_context(
                  and not any(_matches_memory(turn, text) for text in forgotten)]
     withheld = {
         (fact["category"], _normalize(fact["text"]))
-        for fact in memory["facts"]
+        for fact in inactive
         if isinstance(fact, dict) and fact.get("status") in ("review", "rejected")
         and isinstance(fact.get("text"), str)
     }
@@ -952,7 +1021,7 @@ def build_memory_context(
             )
         ]
     stale = {
-        _normalize(fact["text"]) for fact in memory["facts"]
+        _normalize(fact["text"]) for fact in inactive
         if isinstance(fact, dict) and fact.get("status") == "superseded"
     }
     if stale:
@@ -961,17 +1030,6 @@ def build_memory_context(
             if isinstance(turn, dict) and not any(_normalize(candidate.text) in stale
                        for candidate in _extract_fact_records(turn.get("user", "")))
         ]
-
-    relevant_facts = sorted(
-        facts,
-        key=lambda fact: (
-            _score(user_text, fact.get("text", "")),
-            fact["importance"],
-            fact["confidence"],
-            fact.get("last_seen", ""),
-        ),
-        reverse=True,
-    )[:relevant_limit]
 
     # Recent turns help with persistent recall after restarting the script.
     recent = turns[-recent_turns:] if recent_turns else []
