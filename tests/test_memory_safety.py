@@ -290,6 +290,11 @@ class MemorySafetyTests(unittest.TestCase):
             self.assertEqual((opinion["status"], event["status"]), ("review", "review"))
             self.assertEqual(memory.list_opinions(), [])
 
+    def test_conversational_favorite_answer(self):
+        question = "What's your favorite animal?"
+        for reply in ("Oh, foxes! They're adorable.", "I'd have to say **foxes** because they're clever.", "foxes 🦊"):
+            self.assertEqual(memory._favorite_answer(question, reply), "My favorite animal is foxes")
+
     def test_short_answers_require_clear_favorite_question(self):
         self.assertIsNone(memory._favorite_answer("What did you see?", "Foxes!"))
         self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "Maybe foxes?"))

@@ -76,7 +76,7 @@ function renderMemories() {
 
 async function refreshOpinions() {
   const records = await request("/api/memories?include_opinions=true");
-  const isOpinion = record => record.category === "akira_opinion" && record.status === "active";
+  const isOpinion = record => record.category === "akira_opinion" && ["active", "review"].includes(record.status);
   memories = records.filter(record => !isOpinion(record));
   renderMemories();
   const opinions = records.filter(isOpinion);
@@ -85,18 +85,27 @@ async function refreshOpinions() {
   for (const record of opinions) {
     const text = record.text;
     const item = document.createElement("li");
+    const description = document.createElement("div");
+    description.append(text, provenance(record));
+    if (record.status === "review") {
+      const label = document.createElement("strong");
+      label.textContent = "Pending review";
+      description.prepend(label, document.createElement("br"));
+      item.append(description);
+      list.prepend(item);
+      continue;
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button secondary";
     button.textContent = "Edit";
     button.setAttribute("aria-label", "Edit opinion: " + text);
     button.addEventListener("click", () => edit(text));
-    const description = document.createElement("div");
-    description.append(text, provenance(record));
     item.append(description, button);
     list.append(item);
   }
   if (!opinions.length) byId("status").textContent = "No saved opinions.";
+  else if (byId("status").textContent === "No saved opinions.") byId("status").textContent = "";
 }
 
 byId("cancel").onclick = () => edit(null);

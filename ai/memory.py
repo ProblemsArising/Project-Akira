@@ -729,12 +729,17 @@ def _favorite_answer(question: str, reply: str) -> str | None:
     )
     if not match:
         return None
+    reply = re.sub(r"[*_]+", "", reply).strip()
+    reply = re.sub(r"^(?:oh|ooh|hmm|well|honestly)[,! .]+", "", reply, flags=re.I)
     first = _split_statements(reply)
     if not first or "?" in first[0]:
         return None
-    answer = first[0].strip(" *")
-    answer = re.sub(r"^(?:definitely |i['’]d (?:say|pick|choose|go with) |it['’]s )", "", answer, flags=re.I)
-    answer = _clean_fact_text(answer).strip("*")
+    answer = re.split(r"\s*(?:[,!]|[—–]|\bbecause\b)", first[0], maxsplit=1, flags=re.I)[0]
+    answer = answer.strip(" .")
+    answer = re.sub(r"^(?:definitely |i['’]d (?:say|pick|choose|go with|have to say) |it['’]s )", "", answer, flags=re.I)
+    answer = re.sub(r"[^\w]+$", "", answer).strip()
+    if re.search(r"\b(?:good question|great question|hard to say|not sure|that depends|let me think)\b", answer, re.I):
+        return None
     if not re.fullmatch(r"[\w-]+(?: [\w-]+){0,3}", answer):
         return None
     if re.search(r"\b(?:i|my|you|your|no|none|maybe|perhaps|probably|unsure|depends|unknown|sure|if|could|might|would|or|today|currently)\b", answer, re.I):
