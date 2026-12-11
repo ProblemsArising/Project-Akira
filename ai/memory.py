@@ -742,7 +742,18 @@ def _infer_kind(statement: str) -> str:
     return "general"
 
 
+def _is_recall_question(statement: str) -> bool:
+    # Voice transcripts often lack terminal punctuation.
+    return bool(re.match(
+        r"^(?:please\s+)?(?:(?:do|did|can)\s+you\s+)?remember\b"
+        r"(?:\s+(?:when|what|where|who|why|how|whether|if)\b|[^.!?]*\?)",
+        statement.strip(), re.I,
+    ))
+
+
 def _explicit_memory_payload(statement: str) -> str | None:
+    if "?" in statement or _is_recall_question(statement):
+        return None
     match = re.match(
         r"^(?:please\s+)?(?:remember|keep\s+in\s+mind)"
         r"(?:\s+that)?\s*[:,-]?\s*(.+)$",
@@ -855,7 +866,8 @@ def _extract_fact_candidates(user_text: str) -> list[str]:
 def _favorite_answer(question: str, reply: str) -> str | None:
     """Interpret a short answer only when the question supplies the subject."""
     match = re.fullmatch(
-        r"what(?:['’]s| is) your favou?rite (animal|color|colour|game|food|song|movie|book)[?!.]*",
+        r"what(?:['’]s| is) your favou?rite (animal|color|colour|game|food|song|movie|book)"
+        r"(?:,?\s+(?:and\s+)?why|\?\s*(?:and\s+)?why)?[?!.]*",
         question.strip(), re.I,
     )
     if not match:
@@ -1050,6 +1062,9 @@ def build_memory_context(
             "SELECT record FROM facts WHERE json_extract(record, '$.status') != 'active'"
         )]
         turns = [json.loads(row[0]) for row in db.execute("SELECT record FROM turns ORDER BY id")]
+    # Do not feed a leading question and speculative reply back as event evidence.
+    turns = [turn for turn in turns if isinstance(turn, dict)
+             and not _is_recall_question(turn.get("user", ""))]
     forgotten = [
         _normalize(fact["text"]) for fact in inactive
         if isinstance(fact, dict) and fact.get("status") == "forgotten"
