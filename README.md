@@ -10,7 +10,7 @@
 Akira combines a FastAPI backend, browser-based interface, native desktop windows, local speech transcription, text-to-speech, managed llama.cpp inference, and optional Discord and VMC integration in one application.
 
 > [!NOTE]
-> Version 0.6 completes the **Built-in Voice Conversion** milestone. Project Akira now converts local TTS through an in-process RVC model, plays the final audio directly, and drives avatar lip sync from the converted waveform without requiring VB-CABLE or an external voice changer. The next milestone is **v0.7 — Minecraft Integration**.
+> [v0.7.0 — Companion Core](docs/release_0.7.0.md) adds searchable SQLite memory, editable opinions, and a prompt preview. Back up your data directory before upgrading.
 
 ## Highlights
 
@@ -32,7 +32,9 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 - Text and microphone conversation
 - Persistent SQLite conversation history
 - Conversation search, rename, resume, and deletion
-- Persistent short-term and long-term memory
+- SQLite long-term memory with ranked retrieval and optional local embeddings
+- Review, edit, export, or forget memories and manage Akira’s opinions
+- Inspect the last model request or preview a draft without generating a reply
 - Built-in and custom personality presets
 - Streaming activity and status updates
 - Configurable spoken replies
@@ -270,7 +272,7 @@ python -m unittest tests.test_conversation -v
 
 ## Build the Windows application
 
-Install the release build dependencies. The v0.6 Windows package includes the RVC runtime, so keep pip at 24.0 while resolving the pinned Fairseq stack:
+Install the release build dependencies. The v0.7 Windows package includes the RVC runtime, so keep pip at 24.0 while resolving the pinned Fairseq stack:
 
 ```powershell
 python -m pip install pip==24.0
@@ -300,19 +302,19 @@ dist\ProjectAkira
 Install Inno Setup 7, then run:
 
 ```powershell
-python build_installer.py --version 0.6.0
+python build_installer.py --version 0.7.0
 ```
 
 The installer is written to:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.6.0.exe
+dist\installer\ProjectAkira-Setup-0.7.0.exe
 ```
 
 To package an already tested PyInstaller distribution:
 
 ```powershell
-python build_installer.py --version 0.6.0 --skip-app-build
+python build_installer.py --version 0.7.0 --skip-app-build
 ```
 
 Detailed technical notes are available under [`docs`](docs/), including:
@@ -359,7 +361,11 @@ Project-Akira/
 | v0.4 | Built-in avatar | Complete |
 | v0.5 | Built-in LLM | Complete |
 | v0.6 | Built-in voice conversion | Complete |
-| v0.7 | Minecraft integration | Next |
+| v0.7 | Companion Core | Complete |
+| v0.7.1 | Live model verification | Next |
+| v0.8 | Natural conversation | Planned |
+| v0.9 | Proactive companion | Planned |
+| v0.10 | Minecraft integration | Planned |
 
 Development is tracked through [GitHub issues](https://github.com/ProblemsArising/Project-Akira/issues) and [milestones](https://github.com/ProblemsArising/Project-Akira/milestones).
 
