@@ -23,12 +23,12 @@ Restart PowerShell after installation if `ISCC.exe` is not detected immediately.
 
 ## Build the installer
 
-From the repository root and the normal Python 3.10 virtual environment, install the full v0.6 release dependencies first. Pip 24.0 is required while resolving the legacy Fairseq/OmegaConf metadata used by internal RVC:
+From the repository root and the normal Python 3.10 virtual environment, install the full v0.7 release dependencies first. Pip 24.0 is required while resolving the legacy Fairseq/OmegaConf metadata used by internal RVC:
 
 ```powershell
 python -m pip install pip==24.0
 python -m pip install -r requirements-build.txt
-python build_installer.py --version 0.6.0
+python build_installer.py --version 0.7.0
 ```
 
 The script:
@@ -39,7 +39,7 @@ The script:
 4. Produces a single distributable installer:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.6.0.exe
+dist\installer\ProjectAkira-Setup-0.7.0.exe
 ```
 
 The build remains unsigned until a Windows code-signing certificate is added.
@@ -50,13 +50,13 @@ Windows SmartScreen or antivirus reputation warnings are therefore possible.
 Reuse a PyInstaller build that was already manually tested:
 
 ```powershell
-python build_installer.py --version 0.6.0 --skip-app-build
+python build_installer.py --version 0.7.0 --skip-app-build
 ```
 
 Create a diagnostic installer containing the console build:
 
 ```powershell
-python build_installer.py --version 0.6.0 --console
+python build_installer.py --version 0.7.0 --console
 ```
 
 Point to a nonstandard compiler location:
@@ -92,7 +92,7 @@ when a complete reset is desired.
 Inno Setup also supports unattended installation:
 
 ```powershell
-.\ProjectAkira-Setup-0.6.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+.\ProjectAkira-Setup-0.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 The application is not automatically launched after a silent install.
