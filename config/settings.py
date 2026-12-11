@@ -214,6 +214,9 @@ class MemorySettings:
     max_context_chars: int = 2500
     recent_turns: int = 6
     relevant_limit: int = 6
+    embeddings_enabled: bool = False
+    embedding_model: str = ""
+    embedding_port: int = 1234
 
 
 @dataclass

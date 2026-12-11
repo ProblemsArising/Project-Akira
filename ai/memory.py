@@ -14,6 +14,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Iterator
 
+from ai.embeddings import semantic_search
 from config.settings import PROJECT_ROOT, get_settings
 
 DEFAULT_MEMORY_FILE = PROJECT_ROOT / "data" / "memories.db"
@@ -991,8 +992,26 @@ def build_memory_context(
     settings = get_settings().memory
     recent_turns = max(0, int(settings.recent_turns if recent_turns is None else recent_turns))
     relevant_limit = max(0, int(settings.relevant_limit if relevant_limit is None else relevant_limit))
+    semantic_facts = []
+    if relevant_limit and getattr(settings, "embeddings_enabled", False) and settings.embedding_model.strip():
+        with _memory_db() as db:
+            records = db.execute("""
+                SELECT record FROM facts WHERE json_type(record, '$.text') = 'text'
+                AND coalesce(json_extract(record, '$.status'), 'active') = 'active'
+            """)
+            active = [json.loads(row[0]) for row in records]
+        # Release SQLite locks before contacting the local model.
+        semantic_facts = semantic_search(
+            user_text, active, relevant_limit, settings.embedding_port, settings.embedding_model
+        )
     with _memory_db() as db:
-        relevant_facts = _retrieve_facts(db, user_text, relevant_limit)
+        if semantic_facts:
+            # A memory may have been forgotten or changed while inference ran.
+            current = {review_token(json.loads(row[0])) for row in db.execute(
+                "SELECT record FROM facts WHERE coalesce(json_extract(record, '$.status'), 'active') = 'active'"
+            )}
+            semantic_facts = [fact for fact in semantic_facts if review_token(fact) in current]
+        relevant_facts = semantic_facts or _retrieve_facts(db, user_text, relevant_limit)
         inactive = [json.loads(row[0]) for row in db.execute(
             "SELECT record FROM facts WHERE json_extract(record, '$.status') != 'active'"
         )]
