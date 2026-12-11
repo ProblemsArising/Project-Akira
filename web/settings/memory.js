@@ -81,6 +81,54 @@ function reviewControls(record) {
   return controls;
 }
 
+function managementControls(record) {
+  const controls = document.createElement("div");
+  controls.className = "header-buttons";
+  const actions = ["Delete"];
+  if (record.status === "active") actions.unshift("Forget");
+  if (record.status === "forgotten") actions.unshift("Restore");
+  for (const action of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = action === "Delete" ? "button danger" : "button secondary";
+    button.textContent = action;
+    button.onclick = async () => {
+      if (action === "Delete" && !confirm(
+        "Permanently delete this memory and matching memory snippets? Chat history and prior exports are separate.\n\n" + record.text
+      )) return;
+      controls.inert = true;
+      try {
+        await request("/api/memories/manage", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({token: record.token, action: action.toLowerCase()})
+        });
+        if (record.category === "akira_opinion" && previous === record.text) edit(null);
+        await refreshOpinions();
+      } catch (error) {
+        byId("memoryStatus").textContent = error.message;
+      } finally {
+        controls.inert = false;
+      }
+    };
+    controls.append(button);
+  }
+  return controls;
+}
+
+byId("export").onclick = async () => {
+  byId("export").disabled = true;
+  try {
+    const path = await request("/api/memories/export", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+    });
+    byId("exportStatus").textContent = "All memories and stored turns saved to " + path;
+  } catch (error) {
+    byId("exportStatus").textContent = error.message;
+  } finally {
+    byId("export").disabled = false;
+  }
+};
+
 function renderMemories() {
   const list = byId("memories");
   const candidates = byId("candidates");
@@ -94,6 +142,7 @@ function renderMemories() {
     const detail = document.createElement("small");
     detail.textContent = description;
     item.append(memory.text, document.createElement("br"), detail, provenance(memory));
+    item.append(managementControls(memory));
     if (memory.status === "review") {
       item.append(reviewControls(memory));
       candidates.prepend(item);
@@ -118,7 +167,7 @@ async function refreshOpinions() {
     const text = record.text;
     const item = document.createElement("li");
     const description = document.createElement("div");
-    description.append(text, provenance(record));
+    description.append(text, provenance(record), managementControls(record));
     if (record.status === "review") {
       const label = document.createElement("strong");
       label.textContent = "Pending review";

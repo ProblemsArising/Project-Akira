@@ -36,8 +36,10 @@
       <section class="preset-panel">
         <div class="header-buttons">
           <h2>Memories</h2>
+          <button class="button secondary" id="export" type="button">Export JSON</button>
           <button class="button secondary" id="refresh" type="button">Refresh</button>
         </div>
+        <p id="exportStatus" role="status"></p>
         <label class="field">Filter memories<input id="filter" type="search"></label>
         <section id="pending" hidden>
           <h3 id="pendingHeading"></h3>
