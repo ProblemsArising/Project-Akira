@@ -529,6 +529,7 @@ def _trim_facts(db: sqlite3.Connection) -> None:
     db.execute(
         "DELETE FROM facts WHERE id IN (SELECT id FROM facts "
         "WHERE json_extract(record, '$.category') IS NOT 'akira_opinion' "
+        "AND json_extract(record, '$.review_reason') IS NOT 'conversation_candidate' "
         "ORDER BY id DESC LIMIT -1 OFFSET ?)",
         (max(0, int(get_settings().memory.max_facts)),),
     )
@@ -720,6 +721,40 @@ def _extract_fact_candidates(user_text: str) -> list[str]:
     return [candidate.text for candidate in _extract_fact_records(user_text)]
 
 
+def _conversation_candidates(user_text: str, assistant_text: str):
+    """Suggest durable shared experiences and first-person assistant preferences."""
+    for speaker, message in (("user", user_text), ("assistant", assistant_text)):
+        for statement in _split_statements(message):
+            text = _clean_fact_text(statement)
+            if not 8 <= len(text) <= 220 or "?" in statement:
+                continue
+            if re.search(r"\b(?:if|maybe|perhaps|probably|might|would|could|today|currently)\b", text, re.I):
+                continue
+            if speaker == "user" and re.match(
+                r"^we (?:built|finished|played|completed|watched|visited) .+ together$", text, re.I
+            ):
+                yield text, MemoryCategory.SHARED_EVENT, "user conversation"
+            elif speaker == "assistant" and re.match(
+                r"^(?:my favou?rite [\w -]+ is|i (?:like|love|prefer|enjoy|dislike|hate)) .+", text, re.I
+            ):
+                yield text, MemoryCategory.AKIRA_OPINION, "Akira reply"
+
+
+def _record_candidates(db: sqlite3.Connection, user_text: str, assistant_text: str) -> None:
+    for text, category, source in _conversation_candidates(user_text, assistant_text):
+        existing = db.execute(
+            "SELECT 1 FROM facts WHERE lookup_key = ? AND json_extract(record, '$.category') = ?",
+            (_normalize(text), category.value),
+        ).fetchone()
+        if existing:
+            continue
+        fact = _fact_entry(
+            text, source=source, kind=category.value, confidence=0.6, source_text=text
+        )
+        fact.update(category=category.value, status="review", review_reason="conversation_candidate")
+        _insert_fact(db, fact)
+
+
 def remember_turn(user_text: str, assistant_text: str) -> None:
     """Persist a completed turn and promote only safe memory candidates."""
 
@@ -741,6 +776,13 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
                 confidence=candidate.confidence, source_text=candidate.source_text, explicit=candidate.explicit,
             )
         _trim_facts(db)
+        _record_candidates(db, user_text, assistant_text)
+        db.execute(
+            "DELETE FROM facts WHERE id IN (SELECT id FROM facts "
+            "WHERE json_extract(record, '$.review_reason') = 'conversation_candidate' "
+            "ORDER BY id DESC LIMIT -1 OFFSET ?)",
+            (get_settings().memory.max_facts,),
+        )
 
 
 def build_memory_context(
