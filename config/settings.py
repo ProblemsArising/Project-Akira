@@ -208,7 +208,7 @@ class AvatarSettings:
 
 @dataclass
 class MemorySettings:
-    file: str = "data/memories.json"
+    file: str = "data/memories.db"
     max_turns: int = 300
     max_facts: int = 200
     max_context_chars: int = 2500

@@ -3,14 +3,16 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from config.settings import PROJECT_ROOT, get_settings
 
-DEFAULT_MEMORY_FILE = PROJECT_ROOT / "data" / "memories.json"
+DEFAULT_MEMORY_FILE = PROJECT_ROOT / "data" / "memories.db"
 # Backward-compatible name for external scripts. Runtime operations use the
 # configured path returned by ``_memory_file``.
 MEMORY_FILE = DEFAULT_MEMORY_FILE
@@ -86,11 +88,6 @@ class FactCandidate:
     confidence: float
     source_text: str
     explicit: bool = False
-
-
-def _trim_to_limit(items: list[Any], limit: int) -> list[Any]:
-    limit = max(0, int(limit))
-    return items[-limit:] if limit else []
 
 
 def _now() -> str:
@@ -178,50 +175,86 @@ def _migrate_memory(memory: dict[str, Any], memory_file: Path) -> bool:
     return changed
 
 
-def load_memory() -> dict[str, Any]:
-    memory_file = _memory_file()
-    memory_file.parent.mkdir(parents=True, exist_ok=True)
+def _insert_fact(db: sqlite3.Connection, fact: Any) -> None:
+    text = fact.get("text") if isinstance(fact, dict) else None
+    key = _normalize(text) if isinstance(text, str) else None
+    db.execute("INSERT INTO facts (lookup_key, record) VALUES (?, ?)", (key, json.dumps(fact)))
 
-    if not memory_file.exists():
-        memory = _blank_memory()
-        save_memory(memory)
-        return memory
 
+def _replace_memory(db: sqlite3.Connection, memory: dict[str, Any]) -> None:
+    db.execute("DELETE FROM facts")
+    db.execute("DELETE FROM turns")
+    for fact in memory.get("facts", []):
+        _insert_fact(db, fact)
+    db.executemany("INSERT INTO turns (record) VALUES (?)", (
+        (json.dumps(turn),) for turn in memory.get("turns", [])
+    ))
+    metadata = {k: v for k, v in memory.items() if k not in ("facts", "turns")}
+    metadata["schema_version"] = MEMORY_SCHEMA_VERSION
+    db.execute("DELETE FROM memory_metadata")
+    db.execute("INSERT INTO memory_metadata VALUES (?)", (json.dumps(metadata),))
+
+
+def _initialize_store(db: sqlite3.Connection, legacy: Path) -> None:
+    memory = _blank_memory()
     try:
-        with memory_file.open("r", encoding="utf-8") as f:
-            memory = json.load(f)
-    except (json.JSONDecodeError, OSError):
-        backup = memory_file.with_suffix(
-            f".broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
-        )
-        try:
-            memory_file.rename(backup)
-            print(f"Memory file was corrupted. Backed it up to: {backup}")
-        except OSError:
-            pass
-        memory = _blank_memory()
-        save_memory(memory)
+        with legacy.open(encoding="utf-8-sig") as stream:
+            memory = json.load(stream)
+    except FileNotFoundError:
+        pass
+    if not isinstance(memory, dict) or any(
+        not isinstance(memory.get(key, []), list) for key in ("facts", "turns")
+    ):
+        raise ValueError(f"Invalid legacy memory structure in {legacy}")
+    _migrate_memory(memory, legacy)
+    db.execute("CREATE TABLE facts (id INTEGER PRIMARY KEY, lookup_key TEXT, record TEXT NOT NULL)")
+    db.execute("CREATE INDEX facts_lookup ON facts (lookup_key)")
+    db.execute("CREATE TABLE turns (id INTEGER PRIMARY KEY, record TEXT NOT NULL)")
+    db.execute("CREATE TABLE memory_metadata (record TEXT NOT NULL)")
+    _replace_memory(db, memory)
+
+
+@contextmanager
+def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
+    configured = _memory_file()
+    if configured.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+        database, legacy = configured, configured.with_suffix(".json")
+    else:
+        legacy = configured
+        database = (legacy.with_suffix(".db") if legacy.suffix.lower() == ".json"
+                    else Path(str(legacy) + ".db"))
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database, timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        if not _store_exists(db):
+            if not write:
+                # Release the read lock before competing to perform the import.
+                db.rollback()
+                db.execute("BEGIN IMMEDIATE")
+            if not _store_exists(db):
+                _initialize_store(db, legacy)
+        yield db
+
+
+def _store_exists(db: sqlite3.Connection) -> bool:
+    return db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_metadata'"
+    ).fetchone() is not None
+
+
+def load_memory() -> dict[str, Any]:
+    with _memory_db() as db:
+        memory = json.loads(db.execute("SELECT record FROM memory_metadata").fetchone()[0])
+        for table in ("facts", "turns"):
+            memory[table] = [json.loads(row[0]) for row in db.execute(
+                f"SELECT record FROM {table} ORDER BY id"
+            )]
         return memory
-
-    if not isinstance(memory, dict):
-        memory = _blank_memory()
-        save_memory(memory)
-        return memory
-
-    if _migrate_memory(memory, memory_file):
-        save_memory(memory)
-
-    return memory
 
 
 def save_memory(memory: dict[str, Any]) -> None:
-    memory_file = _memory_file()
-    memory_file.parent.mkdir(parents=True, exist_ok=True)
-    memory["schema_version"] = MEMORY_SCHEMA_VERSION
-    memory.setdefault("facts", [])
-    memory.setdefault("turns", [])
-    with memory_file.open("w", encoding="utf-8") as f:
-        json.dump(memory, f, indent=2, ensure_ascii=False)
+    with _memory_db(write=True) as db:
+        _replace_memory(db, memory)
 
 
 def _normalize(text: str) -> str:
@@ -268,7 +301,7 @@ def _fact_entry(
 
 
 def _store_fact(
-    memory: dict[str, Any],
+    db: sqlite3.Connection,
     fact_text: str,
     *,
     source: str,
@@ -277,12 +310,11 @@ def _store_fact(
     source_text: str | None = None,
 ) -> bool:
     normalized = _normalize(fact_text)
-    for fact in memory.get("facts", []):
-        if not isinstance(fact, dict):
-            continue
-        if _normalize(fact.get("text", "")) != normalized:
-            continue
-
+    row = db.execute(
+        "SELECT id, record FROM facts WHERE lookup_key = ? ORDER BY id LIMIT 1", (normalized,)
+    ).fetchone()
+    if row:
+        fact = json.loads(row[1])
         fact["last_seen"] = _now()
         fact["times_seen"] = int(fact.get("times_seen", 1)) + 1
         fact.update(
@@ -301,9 +333,11 @@ def _store_fact(
             fact["extraction_version"] = FACT_EXTRACTION_VERSION
         if source_text:
             fact["source_text"] = source_text
+        db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row[0]))
         return False
 
-    memory.setdefault("facts", []).append(
+    _insert_fact(
+        db,
         _fact_entry(
             fact_text,
             source=source,
@@ -337,19 +371,21 @@ def add_fact(text: str, source: str = "manual") -> None:
     if not text:
         return
 
-    memory = load_memory()
-    _store_fact(
-        memory,
-        text,
-        source=source,
-        kind="manual" if source == "manual" else "general",
-        confidence=1.0 if source == "manual" else 0.8,
-        source_text=text,
+    with _memory_db(write=True) as db:
+        _store_fact(
+            db, text, source=source,
+            kind="manual" if source == "manual" else "general",
+            confidence=1.0 if source == "manual" else 0.8,
+            source_text=text,
+        )
+        _trim_facts(db)
+
+
+def _trim_facts(db: sqlite3.Connection) -> None:
+    db.execute(
+        "DELETE FROM facts WHERE id IN (SELECT id FROM facts ORDER BY id DESC LIMIT -1 OFFSET ?)",
+        (max(0, int(get_settings().memory.max_facts)),),
     )
-    memory["facts"] = _trim_to_limit(
-        memory["facts"], get_settings().memory.max_facts
-    )
-    save_memory(memory)
 
 
 def _split_statements(text: str) -> list[str]:
@@ -546,32 +582,19 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
     if not user_text and not assistant_text:
         return
 
-    memory = load_memory()
-    memory["turns"].append(
-        {
-            "time": _now(),
-            "user": user_text,
-            "assistant": assistant_text,
-        }
-    )
-    memory["turns"] = _trim_to_limit(
-        memory["turns"], get_settings().memory.max_turns
-    )
-
-    for candidate in _extract_fact_records(user_text):
-        _store_fact(
-            memory,
-            candidate.text,
-            source="auto",
-            kind=candidate.kind,
-            confidence=candidate.confidence,
-            source_text=candidate.source_text,
+    with _memory_db(write=True) as db:
+        turn = {"time": _now(), "user": user_text, "assistant": assistant_text}
+        db.execute("INSERT INTO turns (record) VALUES (?)", (json.dumps(turn),))
+        db.execute(
+            "DELETE FROM turns WHERE id IN (SELECT id FROM turns ORDER BY id DESC LIMIT -1 OFFSET ?)",
+            (max(0, int(get_settings().memory.max_turns)),),
         )
-
-    memory["facts"] = _trim_to_limit(
-        memory["facts"], get_settings().memory.max_facts
-    )
-    save_memory(memory)
+        for candidate in _extract_fact_records(user_text):
+            _store_fact(
+                db, candidate.text, source="auto", kind=candidate.kind,
+                confidence=candidate.confidence, source_text=candidate.source_text,
+            )
+        _trim_facts(db)
 
 
 def build_memory_context(

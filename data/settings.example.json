@@ -112,7 +112,7 @@
     "skip_eye_bones": true
   },
   "memory": {
-    "file": "data/memories.json",
+    "file": "data/memories.db",
     "max_turns": 300,
     "max_facts": 200,
     "max_context_chars": 2500,

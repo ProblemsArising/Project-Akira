@@ -7,10 +7,15 @@ data/chat_history.db
 ```
 
 This database is runtime data and is ignored by Git. It is separate from
-`data/memories.json`:
+`data/memories.db`:
 
 - Chat history stores complete conversations for the future WebUI.
 - Long-term memory stores a compact prompt context used by the LLM.
+
+On first use Akira imports the existing `memories.json` into SQLite and keeps
+the JSON file as a backup. A custom `memory.file` ending in `.json` uses a
+sibling database with the same name and a `.db` extension. Clearing memory
+clears the database. The backup is imported only when initializing a store.
 
 ## Application integration
 

@@ -44,3 +44,8 @@ data/runtimes/llama.cpp/
 data/voice_models/
 hubert_base.pt
 rmvpe.pt
+
+# Long-term memory database and SQLite sidecar files
+data/memories.db
+data/memories.db-*
+data/memories.pre-memory-safety-*.json
