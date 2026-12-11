@@ -1100,38 +1100,45 @@ def build_memory_context(
         reverse=True,
     )[:relevant_limit]
 
+    remaining = max(0, int(settings.max_context_chars))
     lines: list[str] = []
+    last_heading = None
 
-    for is_opinion, heading in ((False, "Long-term facts/preferences:"), (True, "Akira's opinions:")):
-        group = [fact for fact in relevant_facts
-                 if (fact.get("category") == MemoryCategory.AKIRA_OPINION) == is_opinion]
-        if group:
+    def include(heading: str, entry: str) -> bool:
+        nonlocal remaining, last_heading
+        block = entry if heading == last_heading else f"{heading}\n{entry}"
+        cost = len(block) + int(bool(lines))
+        if cost > remaining:
+            return False
+        remaining -= cost
+        if heading != last_heading:
             lines.append(heading)
-        for fact in group:
-            lines.append(f"- {fact.get('text', '')}")
+        lines.append(entry)
+        last_heading = heading
+        return True
 
-    if relevant_old:
-        lines.append("Relevant older conversation snippets:")
-        for turn in relevant_old:
-            lines.append(f"- User said: {turn.get('user', '')}")
-            if turn.get("assistant"):
-                lines.append(f"  Akira replied: {turn.get('assistant', '')[:180]}")
+    # Keep retrieval order across categories and never separate a label from its entry.
+    for fact in relevant_facts:
+        opinion = fact.get("category") == MemoryCategory.AKIRA_OPINION
+        heading = "Akira's opinions:" if opinion else "Long-term facts/preferences:"
+        include(heading, f"- {fact['text']}")
 
-    if recent:
-        lines.append("Recent persistent conversation history:")
-        for turn in recent:
-            lines.append(f"- User: {turn.get('user', '')}")
-            if turn.get("assistant"):
-                lines.append(f"  Akira: {turn.get('assistant', '')[:220]}")
+    for turn in relevant_old:
+        entry = f"- User said: {turn.get('user', '')}"
+        if turn.get("assistant"):
+            entry += f"\n  Akira replied: {turn['assistant'][:180]}"
+        include("Relevant older conversation snippets:", entry)
 
-    context = "\n".join(lines).strip()
-    max_chars = max(0, int(settings.max_context_chars))
-    if max_chars and len(context) > max_chars:
-        context = context[-max_chars:]
-    elif max_chars == 0:
-        context = ""
+    # Select newest turns first, then present them in chronological order.
+    recent_start = len(lines) + 1  # Leave the heading in place.
+    for turn in reversed(recent):
+        entry = f"- User: {turn.get('user', '')}"
+        if turn.get("assistant"):
+            entry += f"\n  Akira: {turn['assistant'][:220]}"
+        include("Recent persistent conversation history:", entry)
+    lines[recent_start:] = reversed(lines[recent_start:])
 
-    return context
+    return "\n".join(lines).strip()
 
 
 def clear_memory() -> None:
