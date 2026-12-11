@@ -1165,6 +1165,7 @@ def create_app(
                 **{key: fact.get(key) for key in (
                     "origin_source", "origin_text", "origin_explicit", "source", "source_text",
                     "explicit", "created_at", "last_seen", "confidence", "importance",
+                    "superseded_by", "superseded_at",
                 )},
             }
             for fact in memory.load_memory()["facts"]

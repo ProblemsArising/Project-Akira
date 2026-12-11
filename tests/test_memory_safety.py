@@ -230,6 +230,32 @@ class MemorySafetyTests(unittest.TestCase):
             context = memory.build_memory_context("iced tea", recent_turns=0, relevant_limit=1)
             self.assertIn("- I like iced tea", context)
 
+    def test_correction_and_reversal_keep_only_current_codeword_in_memory_context(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("codeword pineapple", "Pineapple")
+            memory.remember_turn("codeword mango", "Mango")
+            old, new = memory.load_memory()["facts"]
+            self.assertEqual(old["status"], "superseded")
+            self.assertEqual(old["superseded_by"], new["text"])
+            self.assertNotIn("pineapple", memory.build_memory_context("codeword").lower())
+            memory.remember_turn("codeword pineapple", "Okay")
+            restored, replaced = memory.load_memory()["facts"]
+            self.assertEqual(restored["status"], "active")
+            self.assertNotIn("superseded_by", restored)
+            self.assertEqual(replaced["status"], "superseded")
+
+    def test_opposite_preferences_preserve_other_likes_and_opinions(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.save_opinion("I like coffee")
+            memory.remember_turn("I like coffee. I like tea.", "Okay")
+            memory.remember_turn("I don't like coffee.", "Okay")
+            facts = memory.load_memory()["facts"]
+            self.assertEqual([f["status"] for f in facts], ["active", "superseded", "active", "active"])
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"
