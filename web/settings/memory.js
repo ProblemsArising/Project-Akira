@@ -36,6 +36,7 @@ function provenance(record) {
       ["Replaced by", record.superseded_by],
       ["Replaced on", record.superseded_at],
     ] : []),
+    ...(record.reviewed_at ? [["Reviewed", record.reviewed_at]] : []),
     ["Confidence", record.confidence],
     ["Importance", record.importance],
     ["Original source", sourceName(record.origin_source, record.origin_explicit)],
@@ -52,6 +53,34 @@ function provenance(record) {
   return details;
 }
 
+function reviewControls(record) {
+  const controls = document.createElement("div");
+  controls.className = "header-buttons";
+  for (const approve of [true, false]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = approve ? "Approve" : "Reject";
+    button.className = approve ? "button primary" : "button secondary";
+    button.onclick = async () => {
+      controls.inert = true;
+      try {
+        await request("/api/memories/review", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({token: record.review_token, approve})
+        });
+        await refreshOpinions();
+        byId("memoryStatus").textContent = approve ? "Memory approved." : "Memory rejected.";
+      } catch (error) {
+        byId("memoryStatus").textContent = error.message;
+      } finally {
+        controls.inert = false;
+      }
+    };
+    controls.append(button);
+  }
+  return controls;
+}
+
 function renderMemories() {
   const list = byId("memories");
   const candidates = byId("candidates");
@@ -65,7 +94,10 @@ function renderMemories() {
     const detail = document.createElement("small");
     detail.textContent = description;
     item.append(memory.text, document.createElement("br"), detail, provenance(memory));
-    if (memory.status === "review") candidates.prepend(item);
+    if (memory.status === "review") {
+      item.append(reviewControls(memory));
+      candidates.prepend(item);
+    }
     else list.append(item);
   }
   const count = candidates.children.length;
@@ -91,6 +123,7 @@ async function refreshOpinions() {
       const label = document.createElement("strong");
       label.textContent = "Pending review";
       description.prepend(label, document.createElement("br"));
+      description.append(reviewControls(record));
       item.append(description);
       list.prepend(item);
       continue;

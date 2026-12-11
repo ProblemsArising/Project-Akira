@@ -317,6 +317,24 @@ class MemorySafetyTests(unittest.TestCase):
         self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "Maybe foxes?"))
         self.assertIsNone(memory._favorite_answer("What's your favorite animal?", "I don't know."))
 
+    def test_review_decisions_persist_and_stale_requests_fail(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            memory, "_memory_file", return_value=Path(directory) / "memory.db"
+        ):
+            memory.remember_turn("What's your favorite animal?", "Foxes!")
+            memory.remember_turn("We played Minecraft together.", "Fun!")
+            opinion, event = memory.load_memory()["facts"]
+            token = memory.review_token(opinion)
+            self.assertNotIn("Foxes", memory.build_memory_context("animal"))
+            memory.review_memory(token, approve=True)
+            with self.assertRaises(KeyError):
+                memory.review_memory(token, approve=False)
+            memory.review_memory(memory.review_token(event), approve=False)
+            memory.remember_turn("We played Minecraft together.", "Fun!")
+            self.assertEqual(memory.list_opinions(), [opinion["text"]])
+            self.assertNotIn("Minecraft", memory.build_memory_context("Minecraft"))
+            self.assertEqual(memory.load_memory()["facts"][1]["status"], "rejected")
+
     def test_categories_persist_and_deduplicate_independently(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
             memory, "_memory_file", return_value=Path(directory) / "memory.db"

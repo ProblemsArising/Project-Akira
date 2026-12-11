@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -412,13 +413,15 @@ def _store_fact(
 ) -> bool:
     normalized = _normalize(fact_text)
     category = _category_for(kind, fact_text) if category is None else MemoryCategory(category)
-    _supersede_conflicts(db, fact_text, category)
     row = db.execute(
         "SELECT id, record FROM facts WHERE lookup_key = ? "
         "AND json_extract(record, '$.category') = ? ORDER BY id LIMIT 1", (normalized, category.value)
     ).fetchone()
     if row:
         fact = json.loads(row[1])
+        if fact.get("status") in ("rejected", "review") and source == "auto" and not explicit:
+            return False
+        _supersede_conflicts(db, fact_text, category)
         fact["importance"] = max(fact["importance"], _default_importance(category, source, explicit))
         fact["explicit"] = explicit
         fact["last_seen"] = _now()
@@ -444,6 +447,7 @@ def _store_fact(
         db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row[0]))
         return False
 
+    _supersede_conflicts(db, fact_text, category)
     _insert_fact(
         db,
         {**_fact_entry(
@@ -487,6 +491,31 @@ def add_fact(text: str, source: str = "manual", *, category: MemoryCategory | No
             source_text=text,
         )
         _trim_facts(db)
+
+
+def review_token(fact: dict[str, Any]) -> str:
+    """Identify the pending snapshot the user actually saw."""
+    return hashlib.sha256(json.dumps(fact, sort_keys=True).encode()).hexdigest()
+
+
+def review_memory(token: str, *, approve: bool) -> str:
+    with _memory_db(write=True) as db:
+        rows = db.execute(
+            "SELECT id, record FROM facts WHERE json_extract(record, '$.status') = 'review'"
+        )
+        for row_id, record in rows:
+            fact = json.loads(record)
+            if review_token(fact) != token:
+                continue
+            fact["reviewed_at"] = _now()
+            fact["status"] = "active" if approve else "rejected"
+            if approve:
+                _supersede_conflicts(db, fact["text"], MemoryCategory(fact["category"]))
+                fact.pop("review_reason", None)
+                fact["importance"] = max(fact["importance"], 0.8)
+            db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row_id))
+            return fact["status"]
+    raise KeyError("This suggestion has changed. Refresh the page.")
 
 
 def list_opinions() -> list[str]:
@@ -834,6 +863,22 @@ def build_memory_context(
         if isinstance(fact, dict) and fact.get("status", "active") == "active"
     ]
     turns = memory.get("turns", [])
+    withheld = {
+        (fact["category"], _normalize(fact["text"]))
+        for fact in memory["facts"]
+        if isinstance(fact, dict) and fact.get("status") in ("review", "rejected")
+        and isinstance(fact.get("text"), str)
+    }
+    if withheld:
+        turns = [
+            turn for turn in turns if isinstance(turn, dict)
+            and not any(
+                (category, _normalize(text)) in withheld
+                for text, category, _ in _conversation_candidates(
+                    turn.get("user", ""), turn.get("assistant", "")
+                )
+            )
+        ]
     stale = {
         _normalize(fact["text"]) for fact in memory["facts"]
         if isinstance(fact, dict) and fact.get("status") == "superseded"
