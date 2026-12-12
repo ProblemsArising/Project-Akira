@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ai.verification import verifier
+
 import threading
 from dataclasses import asdict
 from typing import Any, Iterable, Mapping
@@ -80,6 +82,7 @@ class LocalLLM:
     def close(self) -> None:
         """Release HTTP clients owned by this LLM instance."""
 
+        verifier.invalidate()
         # Wait for any active generation before closing its transport.
         with self._lock:
             if self._owns_native_client and self.native_client is not None:
@@ -224,6 +227,7 @@ class LocalLLM:
     def reset_short_term_memory(self) -> None:
         """Clear current-run messages while preserving the system prompt."""
 
+        verifier.invalidate()
         with self._lock:
             self._last_prompt = None
             self.messages = [
@@ -251,6 +255,7 @@ class LocalLLM:
     ) -> None:
         """Replace short-term context with turns from a saved conversation."""
 
+        verifier.invalidate()
         with self._lock:
             self._last_prompt = None
             self.messages = [
@@ -367,6 +372,7 @@ class LocalLLM:
         maximum = max(current, int(self.llm_settings.max_retry_tokens))
         return min(maximum, max(current + 1, int(round(current * multiplier))))
 
+    @verifier.priority()
     def ask(self, prompt: str) -> str:
         normalized = str(prompt).strip()
         if not normalized:
