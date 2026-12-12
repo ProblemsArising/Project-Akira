@@ -1183,6 +1183,12 @@ def create_app(
             raise HTTPException(status_code=422, detail="Enter a message to preview.")
         return JSONResponse(prompt_preview(message), headers={"Cache-Control": "no-store"})
 
+    @application.get("/api/memories/verification", tags=["memory"])
+    def verification_status() -> JSONResponse:
+        from ai.verification import verifier
+
+        return JSONResponse(verifier.status(), headers={"Cache-Control": "no-store"})
+
     @application.get("/memory", include_in_schema=False)
     def memory_page() -> FileResponse:
         return FileResponse(SETTINGS_WEB_ROOT / "memory.html", headers={"Cache-Control": "no-store"})
@@ -3021,6 +3027,9 @@ def create_app(
                     pass
             raise
 
+        if "memory" in normalized or "llm" in normalized:
+            from ai.verification import verifier
+            verifier.invalidate()
         changed_sections = sorted(normalized)
         cleanup = None
         if "llm" in normalized:
@@ -3074,6 +3083,8 @@ def create_app(
 
         try:
             defaults = reset_settings()
+            from ai.verification import verifier
+            verifier.invalidate()
         except Exception:
             if previous_startup:
                 try:

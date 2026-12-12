@@ -229,3 +229,33 @@ async function reloadMemories() {
 }
 byId("refresh").onclick = reloadMemories;
 window.addEventListener("pageshow", reloadMemories);
+
+const verification = byId("verification");
+const verificationState = byId("verificationState");
+let verificationBusy = false;
+
+async function syncVerification(save = false) {
+  if (verificationBusy) return;
+  verificationBusy = true;
+  verification.disabled = true;
+  try {
+    if (save) {
+      await request("/api/settings", {
+        method: "PATCH", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({changes: {memory: {live_verification: verification.checked}}})
+      });
+    }
+    const info = await request("/api/memories/verification");
+    verification.checked = info.enabled;
+    verificationState.textContent = info.state + " · " + info.detail;
+    verification.disabled = false;
+  } catch (error) {
+    verification.disabled = true;
+    verificationState.textContent = "Could not confirm verification setting. " + error.message;
+  } finally {
+    verificationBusy = false;
+  }
+}
+verification.onchange = () => syncVerification(true);
+syncVerification();
+setInterval(() => { if (!document.hidden) syncVerification(); }, 4000);

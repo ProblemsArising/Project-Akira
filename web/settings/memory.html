@@ -40,6 +40,11 @@
           <button class="button secondary" id="export" type="button">Export JSON</button>
           <button class="button secondary" id="refresh" type="button">Refresh</button>
         </div>
+        <div>
+          <label><input type="checkbox" id="verification" disabled> Live model verification</label>
+          <p>After a reply, the local model can check selected exchanges and suggest memories for review. Chat takes priority.</p>
+          <small id="verificationState" role="status">Checking availability…</small>
+        </div>
         <p id="exportStatus" role="status"></p>
         <label class="field">Filter memories<input id="filter" type="search"></label>
         <section id="pending" hidden>
