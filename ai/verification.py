@@ -7,7 +7,10 @@ from contextlib import contextmanager
 from threading import Event, RLock, Timer
 from time import monotonic
 
-from config.settings import get_settings
+
+def get_settings():
+    from config.settings import get_settings as current_settings
+    return current_settings()
 
 
 class Cancellation:

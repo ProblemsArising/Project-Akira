@@ -59,3 +59,47 @@ class VerificationTests(unittest.TestCase):
             v.schedule(check, Mock())
             v._run(v.generation)
             check.assert_not_called()
+
+
+class LocalRequestTests(unittest.TestCase):
+    def test_loopback_only(self):
+        from ai.local_verifier import Endpoint
+        from config.settings import AppSettings
+        llm = AppSettings().llm
+        self.assertEqual(Endpoint.from_chat(llm).host, "127.0.0.1")
+        for url in ["https://example.com/v1", "http://localhost.example", "http://user@localhost",
+                    "http://192.168.0.1/v1", "http://127.0.0.1/proxy"]:
+            llm.base_url = url
+            self.assertIsNone(Endpoint.from_chat(llm))
+
+    def test_exact_attribution(self):
+        from ai.local_verifier import parse_verdict
+        user, reply = "What do you like?", "I adore otters."
+        data = dict(verdict="suggest", speaker="assistant", category="akira_opinion",
+                    evidence=reply, text=reply)
+        self.assertEqual(parse_verdict(json.dumps(data), user, reply).text, reply)
+        self.assertIsNone(parse_verdict('{"verdict":"skip"}', user, reply))
+        for change in (dict(category="unknown"), dict(speaker="user"), dict(text="I love cats"),
+                       dict(evidence=user, text=user), dict(tool="save")):
+            with self.assertRaises(ValueError):
+                parse_verdict(json.dumps(dict(data, **change)), user, reply)
+
+    def test_request_is_bounded_and_isolated(self):
+        from ai.local_verifier import check_local, Endpoint
+        from ai.verification import Cancellation
+        with patch("ai.local_verifier.HTTPConnection") as client:
+            conn = client.return_value
+            response = conn.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"choices":[{"message":{"content":"{\\"verdict\\":\\"skip\\"}"}}]}'
+            endpoint = Endpoint("127.0.0.1", 1234, "loaded")
+            self.assertIsNone(check_local(endpoint, "a", "b", Cancellation()))
+            payload = json.loads(conn.request.call_args.args[2])
+            self.assertEqual(len(payload["messages"]), 2)
+            self.assertEqual(payload["max_tokens"], 128)
+            self.assertEqual(payload["model"], "loaded")
+            self.assertEqual(conn.request.call_args.args[:2], ("POST", "/v1/chat/completions"))
+            response.status = 302
+            with self.assertRaises(ValueError):
+                check_local(endpoint, "a", "b", Cancellation())
+            self.assertEqual(conn.request.call_count, 2)
