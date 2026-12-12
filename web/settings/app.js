@@ -244,6 +244,8 @@
 
       let advancedTotal = 0;
       for (const [field, value] of Object.entries(values)) {
+        // This live control belongs on the Memory & Opinions page.
+        if (section === "memory" && field === "live_verification") continue;
         const fieldMeta = metadataFor(section, field, value);
         renderField(section, field, value, fieldMeta.advanced ? advanced : common);
         if (fieldMeta.advanced) advancedTotal += 1;

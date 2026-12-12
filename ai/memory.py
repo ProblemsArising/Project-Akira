@@ -6,6 +6,7 @@ import math
 import re
 import shutil
 import sqlite3
+import secrets
 import tempfile
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -15,6 +16,9 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from ai.embeddings import semantic_search
+from ai import verification_policy as policy
+from ai.local_verifier import Endpoint, check_local
+from ai.verification import verifier
 from config.settings import PROJECT_ROOT, get_settings
 
 DEFAULT_MEMORY_FILE = PROJECT_ROOT / "data" / "memories.db"
@@ -290,7 +294,7 @@ def _create_search_index(db: sqlite3.Connection) -> None:
 
 
 @contextmanager
-def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
+def _memory_db(*, write: bool = False, verification: bool = False) -> Iterator[sqlite3.Connection]:
     configured = _memory_file()
     if configured.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
         database, legacy = configured, configured.with_suffix(".json")
@@ -329,6 +333,12 @@ def _memory_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
                 db.execute("DROP TABLE IF EXISTS memory_fts")
                 _create_search_index(db)
                 db.execute("PRAGMA user_version = 3")
+        # A foreground mutation invalidates any in-flight snapshot atomically,
+        # even from another Akira process sharing the same database.
+        if write:
+            db.execute("CREATE TABLE IF NOT EXISTS verification_guard (ticket TEXT)")
+            if not verification:
+                db.execute("DELETE FROM verification_guard")
         yield db
 
 
@@ -600,7 +610,7 @@ def export_memory() -> Path:
     return path
 
 
-def review_memory(token: str, *, approve: bool) -> str:
+def review_memory(token: str, *, approve: bool, wording: str | None = None) -> str:
     with _memory_db(write=True) as db:
         rows = db.execute(
             "SELECT id, record FROM facts WHERE json_extract(record, '$.status') = 'review'"
@@ -612,6 +622,17 @@ def review_memory(token: str, *, approve: bool) -> str:
             fact["reviewed_at"] = _now()
             fact["status"] = "active" if approve else "rejected"
             if approve:
+                if wording is not None and wording.strip() != fact["text"]:
+                    text = wording.strip()
+                    if not 1 <= len(text) <= 220:
+                        raise ValueError("Enter 1 to 220 characters.")
+                    if db.execute(
+                        "SELECT id FROM facts WHERE lookup_key=? AND id!=? "
+                        "AND json_extract(record,'$.category')=?", (_normalize(text), row_id, fact["category"])
+                    ).fetchone():
+                        raise ValueError("Another record already has that wording.")
+                    fact.update(text=text, source="manual", source_text=text)
+                    db.execute("UPDATE facts SET lookup_key=? WHERE id=?", (_normalize(text), row_id))
                 _supersede_conflicts(db, fact["text"], MemoryCategory(fact["category"]))
                 fact.pop("review_reason", None)
                 fact["importance"] = max(fact["importance"], 0.8)
@@ -895,10 +916,14 @@ def _favorite_answer(question: str, reply: str) -> str | None:
 
 def _conversation_candidates(user_text: str, assistant_text: str):
     """Suggest durable shared experiences and first-person assistant preferences."""
-    answer = _favorite_answer(user_text, assistant_text)
+    if policy.RECALL.search(user_text) or policy.UNSAFE.search(user_text):
+        return
+    answer = None if policy.UNSAFE.search(assistant_text) else _favorite_answer(user_text, assistant_text)
     if answer:
         yield answer, MemoryCategory.AKIRA_OPINION, "Akira reply"
     for speaker, message in (("user", user_text), ("assistant", assistant_text)):
+        if policy.UNSAFE.search(message):
+            continue
         for statement in _split_statements(message):
             text = _clean_fact_text(statement.strip('“”" *'))
             if not 8 <= len(text) <= 220 or "?" in statement:
@@ -915,23 +940,89 @@ def _conversation_candidates(user_text: str, assistant_text: str):
                 yield text, MemoryCategory.AKIRA_OPINION, "Akira reply"
 
 
-def _record_candidates(db: sqlite3.Connection, user_text: str, assistant_text: str) -> None:
-    for text, category, source in _conversation_candidates(user_text, assistant_text):
-        existing = db.execute(
-            "SELECT 1 FROM facts WHERE lookup_key = ? AND json_extract(record, '$.category') = ?",
-            (_normalize(text), category.value),
-        ).fetchone()
-        if existing:
+def _record_candidates(db, candidates, assistant_text):
+    added = []
+    for text, category, source in candidates:
+        key = policy.identity(text)
+        conflict = False
+        duplicate = False
+        for raw, in db.execute(
+            "SELECT record FROM facts WHERE json_extract(record, '$.category') = ?", (category.value,)
+        ):
+            prior = json.loads(raw)
+            previous = policy.identity(prior["text"])
+            if previous == key:
+                duplicate = True
+                break
+            if key[0] != "literal" and key[0] == previous[0] and prior.get("status") == "active":
+                conflict = True
+        if duplicate:
             continue
         fact = _fact_entry(
             text, source=source, kind=category.value, confidence=0.6,
             source_text=assistant_text[:500] if category == MemoryCategory.AKIRA_OPINION else text
         )
-        fact.update(category=category.value, status="review", review_reason="conversation_candidate")
+        fact.update(category=category.value, status="review", review_reason="conversation_candidate",
+                    conflict=conflict, speaker="assistant" if category == MemoryCategory.AKIRA_OPINION else "user")
         _insert_fact(db, fact)
+        added.append(_categorize(fact))
+    return added
 
 
-def remember_turn(user_text: str, assistant_text: str) -> None:
+def _apply_verified(ticket, result, current, user, assistant, added):
+    text = policy.supported_text(result, user, assistant) if result else None
+    if not current():
+        return "Discarded stale check."
+    with _memory_db(write=True, verification=True) as db:
+        if not current() or not db.execute(
+            "DELETE FROM verification_guard WHERE ticket = ?", (ticket,)
+        ).rowcount:
+            return "Memory changed. Discarded check."
+        category = result.category if text else None
+        conflict = False
+        match = None
+        if text:
+            key = policy.identity(text)
+            for row_id, raw in db.execute(
+                "SELECT id, record FROM facts WHERE json_extract(record, '$.category') = ?", (category,)
+            ):
+                record = json.loads(raw)
+                existing = policy.identity(record["text"])
+                if existing == key:
+                    if record not in added:
+                        return "Already recorded."
+                    match = row_id, record
+                elif key[0] != "literal" and existing[0] == key[0] and record.get("status") == "active":
+                    conflict = True
+        if not current():
+            return "Discarded stale check."
+        if not text:
+            for fact in added:
+                updated = dict(fact, verification="Unconfirmed by local model")
+                db.execute("UPDATE facts SET record=? WHERE lookup_key=? AND "
+                           "json_extract(record, '$.category')=? AND json_extract(record, '$.status')='review'",
+                           (json.dumps(updated), _normalize(fact["text"]), fact["category"]))
+            return "No supported suggestion."
+        if match:
+            row_id, fact = match
+        else:
+            # One rule suggestion for this speaker is enough. Avoid creating
+            # a second entry if the verifier used different wording.
+            if any(f["category"] == category for f in added):
+                return "Kept the original suggestion for review."
+            fact = _fact_entry(text, source="local model", kind=category, confidence=0.6,
+                               source_text=result.evidence)
+            fact.update(category=category, status="review", review_reason="conversation_candidate")
+        fact.update(verification="Supported by quoted text", speaker=result.speaker,
+                    evidence=result.evidence, conflict=conflict)
+        if match:
+            db.execute("UPDATE facts SET record = ? WHERE id = ?", (json.dumps(fact), row_id))
+        else:
+            _insert_fact(db, fact)
+        return "Suggestion ready for review."
+
+
+def remember_turn(user_text: str, assistant_text: str, *, endpoint: Endpoint | None = None) -> None:
     """Persist a completed turn and promote only safe memory candidates."""
 
     user_text = user_text.strip()
@@ -941,23 +1032,50 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
 
     with _memory_db(write=True) as db:
         turn = {"time": _now(), "user": user_text, "assistant": assistant_text}
+        records = _extract_fact_records(user_text)
+        manual = any(record.explicit for record in records)
+        risky = not manual and bool(policy.RECALL.search(user_text) or policy.UNSAFE.search(user_text))
+        candidates = list(_conversation_candidates(user_text, assistant_text))
+        check = (endpoint is not None and get_settings().memory.live_verification
+                 and not manual and not records and policy.eligible(user_text, assistant_text))
+        if check and db.execute(
+            "SELECT 1 FROM turns WHERE json_extract(record, '$.user')=? "
+            "AND json_extract(record, '$.assistant')=? LIMIT 1", (user_text, assistant_text)
+        ).fetchone():
+            check = False
+            turn["withheld"] = True
+        if check or risky or (not manual and policy.UNSAFE.search(assistant_text)):
+            turn["withheld"] = True
         db.execute("INSERT INTO turns (record) VALUES (?)", (json.dumps(turn),))
         db.execute(
             "DELETE FROM turns WHERE id IN (SELECT id FROM turns ORDER BY id DESC LIMIT -1 OFFSET ?)",
             (max(0, int(get_settings().memory.max_turns)),),
         )
-        for candidate in _extract_fact_records(user_text):
+        for candidate in records:
+            if risky and candidate.kind != "reference":
+                continue
             _store_fact(
                 db, candidate.text, source="auto", kind=candidate.kind,
                 confidence=candidate.confidence, source_text=candidate.source_text, explicit=candidate.explicit,
             )
         _trim_facts(db)
-        _record_candidates(db, user_text, assistant_text)
+        added = _record_candidates(db, candidates, assistant_text)
+        if check and (not candidates or added):
+            ticket = secrets.token_hex(16)
+            db.execute("INSERT INTO verification_guard VALUES (?)", (ticket,))
+        else:
+            ticket = None
         db.execute(
             "DELETE FROM facts WHERE id IN (SELECT id FROM facts "
             "WHERE json_extract(record, '$.review_reason') = 'conversation_candidate' "
             "ORDER BY id DESC LIMIT -1 OFFSET ?)",
             (get_settings().memory.max_facts,),
+        )
+
+    if ticket:
+        verifier.schedule(
+            lambda token: check_local(endpoint, user_text, assistant_text, token),
+            lambda result, current: _apply_verified(ticket, result, current, user_text, assistant_text, added),
         )
 
 
@@ -1064,7 +1182,7 @@ def build_memory_context(
         turns = [json.loads(row[0]) for row in db.execute("SELECT record FROM turns ORDER BY id")]
     # Do not feed a leading question and speculative reply back as event evidence.
     turns = [turn for turn in turns if isinstance(turn, dict)
-             and not _is_recall_question(turn.get("user", ""))]
+             and not turn.get("withheld") and not policy.RECALL.search(turn.get("user", ""))]
     forgotten = [
         _normalize(fact["text"]) for fact in inactive
         if isinstance(fact, dict) and fact.get("status") == "forgotten"

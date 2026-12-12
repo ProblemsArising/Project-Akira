@@ -12,6 +12,8 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 > [!NOTE]
 > [v0.7.0 — Companion Core](docs/release_0.7.0.md) adds searchable SQLite memory, editable opinions, and a prompt preview. Back up your data directory before upgrading.
 
+> **Testing from source** — [Live model verification](docs/live_verification.md) is enabled by default on the v0.7.1 development branch. You can switch it off in **Memory & Opinions**.
+
 ## Highlights
 
 ### Local models and inference
@@ -371,7 +373,7 @@ Project-Akira/
 | v0.5 | Built-in LLM | Complete |
 | v0.6 | Built-in voice conversion | Complete |
 | v0.7 | Companion Core | Complete |
-| v0.7.1 | Live model verification | Next |
+| v0.7.1 | Live model verification | In review |
 | v0.8 | Natural conversation | Planned |
 | v0.9 | Proactive companion | Planned |
 | v0.10 | Minecraft integration | Planned |

@@ -42,10 +42,11 @@ python server.py --reload
 | POST | `/api/listening/stop` | Stop microphone listening |
 | GET | `/api/settings` | Read the current settings snapshot |
 | WS | `/api/events` | Live chat, voice, listening, and status events |
-| PATCH | `/api/settings` | Update selected settings |
+| PATCH | `/api/settings` | Update settings. Send `{"changes":{"memory":{"live_verification":false}}}` to [stop local checks](live_verification.md) |
 | POST | `/api/conversations/{conversation_id}/activate` | Continue a saved conversation |
-| GET | `/api/memories?include_opinions=true` | Read records with statuses and source information |
-| POST | `/api/memories/review` | Submit `token` and boolean `approve` |
+| GET | `/api/memories?include_opinions=true` | Read records with status and source information, including optional `speaker`, `verification`, `evidence` and `conflict` |
+| GET | `/api/memories/verification` | Read `enabled`, `state`, `detail` and the process-local `completed` counter |
+| POST | `/api/memories/review` | Submit `token` and boolean `approve`, with optional edited `wording` on approval |
 | POST | `/api/memories/manage` | Submit `token` and `action` (forget, restore or delete) |
 | POST | `/api/memories/export` | Send `{}` and receive a local path |
 | GET | `/api/opinions` | List active opinion text |

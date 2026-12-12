@@ -343,6 +343,7 @@ class ManageMemoryRequest(StrictModel):
 class ReviewMemoryRequest(StrictModel):
     token: str = Field(min_length=64, max_length=64)
     approve: bool = Field(strict=True)
+    wording: str | None = Field(default=None, max_length=220)
 
 
 class OpinionRequest(StrictModel):
@@ -1183,6 +1184,12 @@ def create_app(
             raise HTTPException(status_code=422, detail="Enter a message to preview.")
         return JSONResponse(prompt_preview(message), headers={"Cache-Control": "no-store"})
 
+    @application.get("/api/memories/verification", tags=["memory"])
+    def verification_status() -> JSONResponse:
+        from ai.verification import verifier
+
+        return JSONResponse(verifier.status(), headers={"Cache-Control": "no-store"})
+
     @application.get("/memory", include_in_schema=False)
     def memory_page() -> FileResponse:
         return FileResponse(SETTINGS_WEB_ROOT / "memory.html", headers={"Cache-Control": "no-store"})
@@ -1205,7 +1212,9 @@ def create_app(
     @application.post("/api/memories/review", tags=["memory"])
     def review_memory(payload: ReviewMemoryRequest) -> str:
         try:
-            return memory.review_memory(payload.token, approve=payload.approve)
+            return memory.review_memory(payload.token, approve=payload.approve, wording=payload.wording)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
         except KeyError as error:
             raise HTTPException(status_code=409, detail=error.args[0]) from error
 
@@ -1220,6 +1229,7 @@ def create_app(
                     "origin_source", "origin_text", "origin_explicit", "source", "source_text",
                     "explicit", "created_at", "last_seen", "confidence", "importance",
                     "superseded_by", "superseded_at", "reviewed_at",
+                    "speaker", "verification", "evidence", "conflict",
                 )},
             }
             for fact in memory.load_memory()["facts"]
@@ -3021,6 +3031,9 @@ def create_app(
                     pass
             raise
 
+        if "memory" in normalized or "llm" in normalized:
+            from ai.verification import verifier
+            verifier.invalidate()
         changed_sections = sorted(normalized)
         cleanup = None
         if "llm" in normalized:
@@ -3028,7 +3041,8 @@ def create_app(
 
             cleanup = retire_llm_runtime_contexts()
 
-        restart_required = active_runtime.service_loaded
+        live_only = (changed_sections == ["memory"] and set(normalized["memory"]) == {"live_verification"})
+        restart_required = active_runtime.service_loaded and not live_only
         event_data: dict[str, Any] = {
             "changed_sections": changed_sections,
             "restart_required": restart_required,
@@ -3074,6 +3088,8 @@ def create_app(
 
         try:
             defaults = reset_settings()
+            from ai.verification import verifier
+            verifier.invalidate()
         except Exception:
             if previous_startup:
                 try:
