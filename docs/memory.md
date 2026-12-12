@@ -8,14 +8,14 @@ Open **Memory & Opinions** in the desktop app or visit `/memory` on the [local s
 2. Open Memory & Opinions and choose **Refresh**. Filter by “color” and inspect **Source, dates, and scores**. A recognized correction marks the older preference as superseded. Ask separately about the current and previous colors.
 3. Ask “What's your favorite animal and why?” If Akira gives a recognizable answer, look under **Akira’s opinions** for a pending suggestion. Approve it if it reflects her answer. If extraction missed it, enter a first-person statement such as “My favorite animal is the fox” under **New opinion** and choose **Save opinion**.
 
-Extraction uses rules in v0.7.0. Wording matters. A direct “Remember that…” command can save a user fact immediately. A question such as “Remember when we went skydiving?” does not establish an event. A model can still give an inaccurate answer.
+The v0.7.0 installer uses rules. On the v0.7.1 branch, [live model verification](live_verification.md) can suggest additional entries after a reply. Wording matters. A direct “Remember that…” command can save a user fact immediately. A question such as “Remember when we went skydiving?” does not establish an event. A model can still give an inaccurate answer.
 
 ## Review and control
 
 | Action | Result |
 | --- | --- |
 | Approve or reject | Approved suggestions become active. Rejected suggestions remain inactive. The stored conversation may still contain the wording. |
-| Edit | Change an active opinion. For a user preference, state the correction in Chat and check the resulting records. |
+| Edit | Use **Edit and approve** to correct a pending suggestion or edit an active opinion. For a user preference, state the correction in Chat and check the resulting records. |
 | Forget | Exclude the active record from recall while keeping it available for restoration. |
 | Restore | Reactivate a forgotten record. This may supersede a conflicting preference. |
 | Delete | Remove the record and matching stored memory snippets. This action has no undo in the UI. |
@@ -27,7 +27,7 @@ The export includes stored turns and inactive records. Treat it as private. Chan
 
 ## How retrieval works
 
-Akira ranks active records using SQLite search. With **Local semantic search** enabled in Settings and a model ID configured, the query and active memory text can also go to an embedding server at `http://127.0.0.1:1234/v1/embeddings` (default port). Use the embedding model ID served by that endpoint. Keyword retrieval remains available if embeddings fail. This feature is off by default and is separate from the planned v0.7.1 verification work.
+Akira ranks active records using SQLite search. With **Local semantic search** enabled in Settings and a model ID configured, the query and active memory text can also go to an embedding server at `http://127.0.0.1:1234/v1/embeddings` (default port). Use the embedding model ID served by that endpoint. Keyword retrieval remains available if embeddings fail. This feature is off by default and is separate from live model verification.
 
 The [memory limits](runtime_settings.md#memory) apply to the retrieved block. Ranked entries are considered first, followed by older matching snippets and recent turns. Entries that cannot fit are skipped. Short-term chat messages and the other system prompt layers are separate.
 
