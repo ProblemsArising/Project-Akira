@@ -8,9 +8,15 @@ data/voice_models/
 
 Packaged builds resolve that directory beneath Project Akira's Local AppData data root. Source checkouts use the repository's `data/voice_models` directory.
 
+Use trusted checkpoints only. See [RVC dependencies and checkpoint loading](rvc_inference.md) before enabling conversion.
+
 Copy an RVC `.pth` model into that directory and optionally place its `.index` file beside it. The Audio page lists every model recursively, pairs a same-named or clearly related index file when possible, and saves the selected model in `settings.json`.
 
 Changing or enabling a voice model requires restarting an already-loaded conversation service. RVC dependencies remain optional and are imported only when voice conversion is enabled.
+
+## Local API
+
+The Audio page lists available models through `GET /api/voice-models`. It uses `POST /api/voice-models/select` to save a selection and `POST /api/voice-models/disable` to return to ordinary TTS.
 
 ## Tune and output gain
 

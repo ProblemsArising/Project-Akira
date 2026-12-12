@@ -532,9 +532,9 @@ def _settings_fingerprint(settings: AppSettings) -> tuple[Any, ...]:
 def get_default_llm(*, reload: bool = False) -> LLMBackend:
     """Return the configured process-wide LLM client.
 
-    If a future WebUI saves different LLM or personality settings, the next call
-    rebuilds the client automatically. Rebuilding intentionally starts a fresh
-    short-term conversation while long-term memory remains on disk.
+    A changed settings fingerprint rebuilds the client with fresh short-term
+    context. The personality editor can refresh the active prompt in place.
+    Both paths preserve long-term memory on disk.
     """
 
     global _DEFAULT_LLM, _DEFAULT_FINGERPRINT

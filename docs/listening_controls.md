@@ -1,7 +1,7 @@
 # Start and stop listening controls
 
 `ConversationService` now exposes microphone controls that can be called by the
-future WebUI without starting a second assistant process.
+Chat page without starting a second assistant process.
 
 ## Service API
 
@@ -32,9 +32,9 @@ service.request_stop()
 event during calibration and between 30 ms audio frames. Stopping listening
 therefore cancels an active VAD wait quickly and discards any partial sentence.
 
-## Temporary terminal controls
+## Terminal controls
 
-Until the WebUI is built, the controls can be tested from a terminal:
+Run the interactive controller from a terminal.
 
 ```powershell
 python assistant.py --controls
@@ -48,5 +48,4 @@ Commands:
 - `help` — show commands
 - `quit` — stop listening and exit
 
-The terminal control screen is only a test interface. The future WebUI should
-call the service API directly.
+The Chat page uses `POST /api/listening/start` and `POST /api/listening/stop`. The terminal controller operates its own service. Avoid opening the microphone in both processes at once.

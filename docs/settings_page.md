@@ -1,6 +1,6 @@
 # Settings page
 
-Issue #11 adds a browser interface for the central Project Akira settings file.
+The Settings page edits the [central application settings](settings.md).
 
 Run:
 
@@ -32,6 +32,4 @@ Akira must be restarted before testing the new runtime values. This avoids
 partially rebuilding Whisper, audio, TTS, and avatar components while a turn is
 active.
 
-The later personality, audio-calibration, and model/device-selector issues can
-replace the basic controls on this page with specialized interfaces without
-changing the settings API.
+Use [Personalities](personality_editor.md), [Audio](audio_calibration_page.md) and [Models](model_backend_selector.md) for specialized controls. Use Settings to adjust memory limits and optional local semantic search. [Memory & Opinions](memory.md) manages individual records.

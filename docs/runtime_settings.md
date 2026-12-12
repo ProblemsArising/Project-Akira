@@ -1,21 +1,10 @@
 # Runtime configuration
 
-Issue #7 connects Project Akira's production components to the central settings
-file at `data/settings.json`. The file is created or upgraded automatically when
-`get_settings()` first runs.
-
-View active settings:
-
-```powershell
-python -m config.settings
-```
-
-The future WebUI will use the same `update_settings()` API. For now, close
-Project Akira and edit `data/settings.json`, or update values from Python.
+Use the [Settings page](settings_page.md) to save changes. For manual edits, quit Akira from the tray first. See [file locations and overrides](settings.md) and the [complete default template](../data/settings.example.json). The examples below show individual sections.
 
 ## LLM
 
-The `llm` section controls the current OpenAI-compatible LM Studio connection:
+Choose a backend and model in [Models](model_backend_selector.md). This example uses LM Studio. Replace the model ID with one available on your server.
 
 ```json
 {
@@ -25,7 +14,7 @@ The `llm` section controls the current OpenAI-compatible LM Studio connection:
     "model": "gemma4-12b-qat-uncensored-hauhaucs-balanced",
     "temperature": 0.75,
     "top_p": 0.9,
-    "max_tokens": 512,
+    "max_tokens": 1024,
     "max_short_term_messages": 20
   }
 }
@@ -50,28 +39,11 @@ If every attempt is empty, Project Akira raises a clear
 `EmptyModelResponseError` instead of silently returning nothing or sending an
 empty string to TTS.
 
-`reasoning_mode` is stored now for the future LM Studio native REST backend.
-The current `/v1/chat/completions` backend leaves reasoning selection on the
-model/server default because that endpoint does not expose LM Studio's native
-`off`, `low`, `medium`, `high`, and `on` modes.
+With [LM Studio](lm_studio_backend.md), `reasoning_mode` set to `auto` uses the compatible chat endpoint. An explicit mode such as `off` uses native chat. Generic OpenAI-compatible servers use `auto`. [Managed llama.cpp](llama_cpp_backend.md) applies its own server options.
 
-## Personality
+## Personality and context
 
-Leave `personality.prompt` empty to use the built-in gamer personality. Put a
-complete custom system prompt in it to override the default:
-
-```json
-{
-  "personality": {
-    "preset": "custom",
-    "prompt": "You are Akira..."
-  }
-}
-```
-
-Changing LLM or personality settings rebuilds the process-wide LLM client on
-the next message. This starts a fresh short-term conversation; file-based
-long-term memory remains available.
+With an empty `personality.prompt`, Akira uses `personality.preset` (initially `gamer`). A non-empty prompt replaces the personality layer. Activating a preset in [Personalities](personality_editor.md) clears that override and preserves the current conversation. Switching model backends can reset short-term context. History and saved memories remain on disk.
 
 ## Whisper
 
@@ -99,7 +71,7 @@ Example CPU configuration:
 ```
 
 The Faster-Whisper model loads lazily the first time voice transcription is
-used. Text-only mode does not initialize Whisper or CUDA.
+used. Typed messages do not require Whisper. Local inference and voice conversion may still use the GPU.
 
 ## Microphone and VAD
 
@@ -112,32 +84,29 @@ requested rate.
 ## TTS
 
 The `tts` section controls pyttsx3 voice index, speaking rate, and volume. The
-configured output endpoint from issue #6 is applied at service creation.
+selected output device is applied at service creation.
+
+### Optional RVC
+
+Set up a [trusted voice model](voice_models.md) in Audio. Conversion is off by default. [RVC setup](rvc_inference.md) covers dependencies, CPU selection, tuning and diagnostic checks.
 
 ## Avatar
 
-The `avatar` section controls the VMC address, mouth timing and shape strength,
-face update rate, expression strength, idle/body movement, and calibrated arm
-movement. Avatar settings are read when `avatar.vmc` loads, so restart Project
-Akira after changing them.
-
-Set `avatar.enabled` to `false` to disable VMC output.
+The default output is `embedded`. Select `vmc`, `both` or `disabled` as needed. The global `avatar.enabled` switch controls animation. Window visibility is separate under `general.open_avatar_window`. Restart after changing VMC settings. See [avatar outputs](avatar_output_backends.md).
 
 ## Memory
 
-The `memory` section controls the JSON path and retention/context limits:
+The default SQLite file is `data/memories.db`. The following defaults apply to the memory store, independently of chat history.
 
-```json
-{
-  "memory": {
-    "file": "data/memories.db",
-    "max_turns": 300,
-    "max_facts": 200,
-    "max_context_chars": 2500,
-    "recent_turns": 6,
-    "relevant_limit": 6
-  }
-}
-```
+| Setting under `memory` | Default | Purpose |
+| --- | --- | --- |
+| `max_turns` | 300 | Stored conversation snippets |
+| `max_facts` | 200 | Retention limit for non-opinion records |
+| `max_context_chars` | 2500 | Character budget for the retrieved block, including headings |
+| `recent_turns` | 6 | Recent turns considered for that block |
+| `relevant_limit` | 6 | Limit applied separately to ranked records and older matching turns |
+| `embeddings_enabled` | false | Combine keyword and local semantic retrieval |
+| `embedding_model` | Empty | Embedding model identifier |
+| `embedding_port` | 1234 | Port on 127.0.0.1 |
 
-Relative paths are resolved from the Project Akira repository root.
+See [memory and prompt preview](memory.md) for migration, filtering, review and export.

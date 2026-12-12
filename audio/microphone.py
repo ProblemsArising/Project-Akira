@@ -289,7 +289,7 @@ class MicrophoneRecorder:
     """Interruptible recorder used by ``ConversationService``.
 
     A single instance can be stopped and later reset/reused, which maps cleanly
-    to Start Listening and Stop Listening buttons in the future WebUI.
+    to Start Listening and Stop Listening buttons on the Chat page.
     """
 
     def __init__(

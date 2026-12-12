@@ -4,31 +4,11 @@
 and uses its OpenAI-compatible `/v1/chat/completions` endpoint through Project
 Akira's common `LLMBackend` interface.
 
-## v0.5 rollout
+## Setup and executable discovery
 
-The managed backend requires a `llama-server` executable, or an installation
-available on `PATH`. Issue #33 adds the built-in GGUF download manager so a
-model no longer has to be placed and configured manually.
+Use **Models** to install a [managed runtime](llama_cpp_runtime.md), select a GGUF, apply a [hardware preset](hardware_presets.md) and check [backend health](backend_health.md).
 
-The remaining v0.5 issues add:
-
-- #34 — hardware presets
-- #35 — detailed backend health checks
-- #36 — richer lifecycle status, shutdown reporting, and recovery
-
-`LlamaCppBackend.close()` already stops a process it owns. Issue #36 connects
-that lifecycle to every Project Akira exit path.
-
-## Executable discovery
-
-When `llm.llama_cpp_executable` is empty, Project Akira checks:
-
-1. `llama.cpp/llama-server.exe` in the packaged resource directory
-2. `llama.cpp/llama-server` in the packaged resource directory
-3. `llama-server.exe` or `llama-server` on `PATH`
-
-The model manager downloads GGUF weights only. A llama.cpp executable is still
-provided separately or bundled by a release build.
+An explicit manual path takes precedence. Fix a missing manual executable or clear the setting. With no override, Akira checks the active managed runtime, bundled `llama.cpp` resources and finally the system `PATH`. A stale managed path can fall back to the currently installed runtime.
 
 ## Managed model downloads
 
@@ -60,6 +40,7 @@ Project Akira launches the server with:
 
 - the configured GGUF model
 - a stable API model alias
+- one parallel slot (`--parallel 1`)
 - context size
 - GPU-layer offload
 - CPU thread count

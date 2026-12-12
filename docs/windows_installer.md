@@ -1,6 +1,6 @@
 # Windows installer
 
-Issue #22 packages the PyInstaller one-folder build as a normal Windows installer
+The installer packages the [PyInstaller one-folder build](pyinstaller_build.md)
 using Inno Setup. The installer is per-user, so it installs without an
 administrator prompt under:
 
@@ -13,7 +13,7 @@ a normal Windows uninstaller, and can launch Project Akira when setup finishes.
 
 ## Install the compiler
 
-Install the current 64-bit Inno Setup release:
+Install Inno Setup 7 for the v0.7.0 build.
 
 ```powershell
 winget install --id JRSoftware.InnoSetup.7 -e -s winget -i
@@ -62,14 +62,41 @@ python build_installer.py --version 0.7.0 --console
 Point to a nonstandard compiler location:
 
 ```powershell
-python build_installer.py --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
+python build_installer.py --version 0.7.0 --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
 ```
 
 `INNO_SETUP_COMPILER` may also contain the full path to `ISCC.exe`.
 
+## Verify a download
+
+Download both files from the [v0.7.0 release](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.7.0). In the download folder, compare the installer against the checksum file and the digest printed in the release notes.
+
+```powershell
+$file = "ProjectAkira-Setup-0.7.0.exe"
+$actual = (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash
+$expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
+if ($actual -ne $expected) { throw "Checksum mismatch. Do not install." }
+$actual
+```
+
+## Prepare local release files
+
+From the repository root, verify the version and commit in `BUILD_INFO.json` before uploading. Generate the checksum from the final installer. Rebuilding can change the hash.
+
+```powershell
+Get-Content .\dist\ProjectAkira\BUILD_INFO.json
+git rev-parse --short HEAD
+$file = Get-Item .\dist\installer\ProjectAkira-Setup-0.7.0.exe -ErrorAction Stop
+$hash = (Get-FileHash $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+"$hash  $($file.Name)" | Set-Content "$($file.FullName).sha256" -Encoding ASCII
+```
+
 ## Manual release test
 
-Test the generated installer on Windows in this order:
+Back up the entire data folder while Akira is closed. Test upgrades on a copy. Check that legacy memories appear in Memory & Opinions, review a suggestion, and compare a draft with the last request in Prompt preview. See the [migration guide](memory.md#upgrade-and-backup).
+
+Test the generated installer on Windows in this order.
+
 1. Install without changing the default folder.
 2. Confirm the Start-menu shortcut launches Project Akira.
 3. Confirm the optional desktop shortcut works when selected.
@@ -84,6 +111,7 @@ Test the generated installer on Windows in this order:
 11. Confirm the application folder and startup registry entry are removed.
 12. Confirm `%LOCALAPPDATA%\Project Akira\Data` remains intact so settings,
     history, personalities, and memory survive reinstalling.
+
 User data is deliberately not removed by uninstall. It can be deleted manually
 when a complete reset is desired.
 

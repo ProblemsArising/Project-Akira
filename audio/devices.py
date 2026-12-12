@@ -1,8 +1,6 @@
 """Audio device discovery and persistent selection for Project Akira.
 
-The future WebUI can call the functions in this module directly.  The current
-command-line interface also uses them for listing and selecting microphone and
-speaker devices without editing Python files.
+The local audio API and CLI share device enumeration and selection helpers.
 """
 
 from __future__ import annotations

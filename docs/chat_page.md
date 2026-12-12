@@ -1,6 +1,6 @@
 # Chat page
 
-Issue #10 adds the first browser-based Project Akira interface.
+The Chat page uses the same conversation service for desktop and browser sessions.
 
 Start the local backend:
 
@@ -29,17 +29,9 @@ http://127.0.0.1:8000/
 - Responsive layout for smaller browser windows
 - No external JavaScript, CSS, font, or image dependencies
 
-## Scope
+## After a reply
 
-This issue deliberately implements only the main chat experience.
-
-Later v0.2 issues add:
-
-- Full settings page
-- Conversation history browser
-- Personality editor
-- Audio calibration page
-- Model/backend selector
+Open [History](conversation_history_page.md) to resume a conversation. Open [Memory & Opinions](memory.md) to check a suggested preference or inspect the last prompt. Starting a new chat clears the active conversation context. Saved memories and recent persistent snippets may still appear.
 
 ## Files
 

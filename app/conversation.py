@@ -2,7 +2,7 @@
 
 The original project kept the complete voice pipeline in a module-level
 ``while True`` loop.  ``ConversationService`` owns that orchestration instead,
-so a command-line launcher, future WebUI, tests, and game integrations can all
+so a command-line launcher, WebUI, tests, and game integrations can all
 use the same conversation flow.
 
 The service deliberately receives its components as callables.  This keeps the
@@ -127,7 +127,7 @@ class ConversationService:
     """Coordinate recording, transcription, LLM response, and speech output.
 
     A single turn can originate from either microphone audio or direct text.
-    Calls are serialized with a lock so the future WebUI cannot accidentally
+    Calls are serialized with a lock so the WebUI cannot accidentally
     submit a typed message while a voice turn is still generating.
     """
 
@@ -282,7 +282,7 @@ class ConversationService:
         """Create a text-only service without importing microphone or Whisper.
 
         When ``enable_speech`` is false, pyttsx3 and the avatar controller are
-        not imported either. This gives the future WebUI a lightweight typed
+        not imported either. This gives the WebUI a lightweight typed
         chat path and lets text-only users run Akira without audio input setup.
         """
 
@@ -741,8 +741,7 @@ class ConversationService:
         """Start microphone listening in a background thread.
 
         Returns ``True`` when a new loop starts and ``False`` if listening was
-        already active. This is the method a future WebUI Start button should
-        call.
+        already active. The listening start endpoint uses this method.
         """
 
         thread = threading.Thread(

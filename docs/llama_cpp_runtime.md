@@ -51,7 +51,7 @@ Managed llama.cpp resolves the executable in this order:
 
 1. A valid manually configured executable.
 2. The active Project Akira-managed runtime.
-3. A runtime bundled with the application in a future release.
+3. A bundled runtime if the build provides one.
 4. `llama-server` available on the system `PATH`.
 
 Manual selection therefore remains available for developers and advanced users who prefer a custom or newer llama.cpp build. When installation temporarily replaces a manually configured path, Project Akira records it and restores it when the managed runtime is removed, provided the previous executable still exists.

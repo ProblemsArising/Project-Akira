@@ -1,14 +1,29 @@
 {
-  "schema_version": 3,
+  "schema_version": 5,
   "general": {
     "launch_on_startup": false,
+    "system_tray_enabled": true,
+    "close_to_tray": true,
     "open_avatar_window": true,
     "avatar_always_on_top": false,
-    "remember_window_positions": true
+    "avatar_transparent_window": false,
+    "remember_window_positions": true,
+    "main_window_x": null,
+    "main_window_y": null,
+    "main_window_width": null,
+    "main_window_height": null,
+    "main_window_maximized": false,
+    "avatar_window_x": null,
+    "avatar_window_y": null,
+    "avatar_window_width": null,
+    "avatar_window_height": null,
+    "avatar_window_maximized": false
   },
   "llm": {
     "backend": "lm_studio",
     "base_url": "http://localhost:1234/v1",
+    "lm_studio_base_url": "http://localhost:1234/v1",
+    "openai_compatible_base_url": "http://localhost:11434/v1",
     "api_key": "None",
     "model": "gemma4-12b-qat-uncensored-hauhaucs-balanced",
     "temperature": 0.75,
@@ -27,7 +42,17 @@
     "empty_response_retries": 1,
     "retry_token_multiplier": 2.0,
     "max_retry_tokens": 2048,
-    "reasoning_mode": "off"
+    "reasoning_mode": "off",
+    "llama_cpp_executable": "",
+    "llama_cpp_model_path": "",
+    "llama_cpp_model_alias": "akira-local",
+    "llama_cpp_host": "127.0.0.1",
+    "llama_cpp_port": 8080,
+    "llama_cpp_context_size": 8192,
+    "llama_cpp_gpu_layers": "auto",
+    "llama_cpp_threads": -1,
+    "llama_cpp_startup_timeout_seconds": 120.0,
+    "llama_cpp_extra_args": []
   },
   "personality": {
     "preset": "gamer",
@@ -62,9 +87,24 @@
     "rate": 175,
     "volume": 1.0
   },
+  "rvc": {
+    "enabled": false,
+    "model_path": "",
+    "index_path": "",
+    "only_cpu": false,
+    "pitch_algorithm": "rmvpe+",
+    "pitch_shift": 0,
+    "output_gain": 1.0,
+    "index_influence": 0.66,
+    "median_filter_radius": 3,
+    "envelope_ratio": 0.25,
+    "consonant_protection": 0.33,
+    "hubert_path": "",
+    "rmvpe_path": ""
+  },
   "avatar": {
     "enabled": true,
-    "backend": "vmc",
+    "backend": "embedded",
     "vmc_ip": "127.0.0.1",
     "vmc_port": 39539,
     "face_blend_fps": 120,

@@ -38,13 +38,6 @@ To generate the answer without TTS:
 python assistant.py --message "Hello, Akira" --no-speak
 ```
 
-## Future WebUI
+## WebUI
 
-The terminal interface is intentionally thin. A WebUI should submit messages
-through:
-
-```python
-result = conversation_service.process_text(message, speak=True)
-```
-
-It should not implement a separate LLM or history pipeline.
+The [Chat page](chat_page.md) sends `message` and `speak` to `POST /api/chat`. Both terminal and web clients use [ConversationService](conversation_service.md).

@@ -1,6 +1,6 @@
 # Audio calibration page
 
-Issue #14 adds a local WebUI for testing Project Akira's microphone and tuning
+The Audio page supports testing Project Akira's microphone and tuning
 energy-based voice activity detection (VAD).
 
 Start the backend and open:
@@ -26,7 +26,7 @@ http://127.0.0.1:8000/audio
 
 ## Settings changed
 
-The page writes only the existing `audio` settings:
+Calibration updates these `audio` settings. The [voice-model controls](voice_models.md) on the same page save RVC settings separately.
 
 - `input_device`
 - `start_threshold_multiplier`
@@ -38,6 +38,8 @@ The page writes only the existing `audio` settings:
 
 The speech recording is stored temporarily at
 `data/calibration_sample.wav`. It is ignored by Git.
+
+For playback selection, use **Settings → Audio → Advanced settings → Output device** or the [device CLI](audio_devices.md).
 
 ## API
 

@@ -5,7 +5,7 @@ numeric Discord user ID appears in the configured allow-list.
 
 This module deliberately has no dependency on ``discord.py``. Callers may pass
 an integer/string ID or any Discord-like object exposing an ``id`` attribute.
-The future Discord settings page can update the same policy at runtime.
+The Discord settings page can update the same policy at runtime.
 """
 
 from __future__ import annotations

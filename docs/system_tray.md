@@ -1,6 +1,6 @@
 # System tray
 
-Issue #19 adds a native system-tray icon to the Project Akira desktop launcher.
+The desktop launcher enables the system tray by default.
 The tray keeps the FastAPI backend, active conversation, microphone controls,
 and avatar state available when the normal windows are hidden.
 
