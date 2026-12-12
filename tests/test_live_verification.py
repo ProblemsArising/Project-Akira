@@ -235,3 +235,14 @@ class IntegrationTests(unittest.TestCase):
             self.service._run(self.service.generation)
         self.assertEqual(self.service.status()["state"], "unavailable")
         self.assertEqual(len(memory.load_memory()["facts"]), 2)
+
+    def test_memory_pressure_and_connection_refusal(self):
+        for error in (MemoryError, ConnectionRefusedError):
+            self.queue(f"I adore tea number {error.__name__}.")
+            before = memory.load_memory()
+            with patch.object(memory, "check_local", side_effect=error) as check:
+                self.service._run(self.service.generation)
+                check.assert_called_once()
+            self.assertEqual(memory.load_memory(), before)
+            self.assertEqual(self.service.status()["state"], "unavailable")
+            self.assertIsNone(self.service.pending)

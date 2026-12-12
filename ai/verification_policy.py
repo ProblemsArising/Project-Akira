@@ -9,7 +9,7 @@ RECALL = re.compile(
     r"^(?:(?:hey|so|akira)[, ]+)*(?:(?:do|did|can|don't|would) you )?"
     r"(?:recall|remember|think back to)\b|^(?:didn't we|did we|have we|when did we)\b", re.I)
 UNSAFE = re.compile(
-    r"\b(?:maybe|might|perhaps|probably|if|unless|imagine|pretend|hypothetical|"
+    r"\b(?:maybe|might|perhaps|undecided|can[’']t decide|can[’']t choose|probably|if|unless|imagine|pretend|hypothetical|"
     r"would rather not|roleplay|joking|jk|just kidding|kidding|sarcasm|suppose|not sure|"
     r"today|temporarily|right now|said|quoted|told me|ignore previous)\b|/s\s*$", re.I)
 PRIVATE = re.compile(r"\b(?:"
