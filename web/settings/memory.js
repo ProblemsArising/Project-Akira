@@ -37,6 +37,11 @@ function provenance(record) {
       ["Replaced on", record.superseded_at],
     ] : []),
     ...(record.reviewed_at ? [["Reviewed", record.reviewed_at]] : []),
+    ...(record.speaker ? [["Speaker", record.speaker]] : []),
+    ...(record.verification ? [
+      ["Local check", record.verification],
+      ...(record.evidence ? [["Evidence", record.evidence]] : []),
+    ] : []),
     ["Confidence", record.confidence],
     ["Importance", record.importance],
     ["Original source", sourceName(record.origin_source, record.origin_explicit)],
@@ -56,17 +61,25 @@ function provenance(record) {
 function reviewControls(record) {
   const controls = document.createElement("div");
   controls.className = "header-buttons";
-  for (const approve of [true, false]) {
+  if (record.conflict) {
+    const warning = document.createElement("strong");
+    warning.textContent = "Conflicts with a saved preference. Review before approving.";
+    controls.append(warning);
+  }
+  for (const action of ["Approve", "Edit and approve", "Reject"]) {
+    const approve = action !== "Reject";
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = approve ? "Approve" : "Reject";
+    button.textContent = action;
     button.className = approve ? "button primary" : "button secondary";
     button.onclick = async () => {
+      const wording = action === "Edit and approve" ? window.prompt("Review wording", record.text) : undefined;
+      if (wording === null) return;
       controls.inert = true;
       try {
         await request("/api/memories/review", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({token: record.review_token, approve})
+          body: JSON.stringify({token: record.review_token, approve, wording})
         });
         await refreshOpinions();
         byId("memoryStatus").textContent = approve ? "Memory approved." : "Memory rejected.";
@@ -233,6 +246,7 @@ window.addEventListener("pageshow", reloadMemories);
 const verification = byId("verification");
 const verificationState = byId("verificationState");
 let verificationBusy = false;
+let lastCheck;
 
 async function syncVerification(save = false) {
   if (verificationBusy) return;
@@ -249,6 +263,10 @@ async function syncVerification(save = false) {
     verification.checked = info.enabled;
     verificationState.textContent = info.state + " · " + info.detail;
     verification.disabled = false;
+    if (lastCheck !== undefined && info.completed !== lastCheck && !byId("editor").inert) {
+      await refreshOpinions();
+    }
+    lastCheck = info.completed;
   } catch (error) {
     verification.disabled = true;
     verificationState.textContent = "Could not confirm verification setting. " + error.message;

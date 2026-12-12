@@ -153,6 +153,20 @@ class ApiBackendTests(unittest.TestCase):
         self.environment.stop()
         self.temp_directory.cleanup()
 
+    def test_live_verification_toggle_applies_immediately(self):
+        from ai.verification import verifier
+        path = "/api/memories/verification"
+        self.assertTrue(self.client.get(path).json()["enabled"])
+        before = verifier.generation
+        response = self.client.patch("/api/settings", json={
+            "changes": {"memory": {"live_verification": False}}
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["restart_required"])
+        self.assertGreater(verifier.generation, before)
+        self.assertEqual(self.client.get(path).json()["state"], "disabled")
+        self.assertFalse(get_settings(reload=True).memory.live_verification)
+
     def test_prompt_preview_is_private_and_does_not_send_chat(self):
         from ai import llm
         from config.settings import AppSettings

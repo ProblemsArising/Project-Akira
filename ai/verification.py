@@ -42,6 +42,7 @@ class Verification:
         self.foreground = 0
         self.last_start = float("-inf")
         self.state = "unavailable"
+        self.completed = 0
         self.reason = "Send a message to a local chat model first."
 
     def invalidate(self):
@@ -66,6 +67,13 @@ class Verification:
             with self.lock:
                 self.foreground -= 1
                 self._arm()
+
+    def available(self, ready):
+        with self.lock:
+            if not self.active and not self.pending:
+                self.state = "ready" if ready else "unavailable"
+                self.reason = ("Waiting for a candidate." if ready else
+                               "Requires a successful local chat on a supported endpoint.")
 
     def schedule(self, check, apply):
         with self.lock:
@@ -117,13 +125,14 @@ class Verification:
                 self.active = None
                 if generation == self.generation:
                     self.state, self.reason = state, reason
+                    self.completed += 1
 
     def status(self):
         with self.lock:
             enabled = get_settings().memory.live_verification
             state = "busy" if self.active or self.pending else self.state
             return {
-                "enabled": enabled,
+                "enabled": enabled, "completed": self.completed,
                 "state": state if enabled else "disabled",
                 "detail": self.reason if enabled else "Rule-based memory remains available.",
             }

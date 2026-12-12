@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ai.verification import verifier
+from ai.local_verifier import Endpoint
 
 import threading
 from dataclasses import asdict
@@ -406,7 +407,18 @@ class LocalLLM:
                             {"role": "assistant", "content": reply}
                         )
                         self._trim_short_term_memory()
-                        remember_turn(normalized, reply)
+                        endpoint = None
+                        if (self._owns_client and self._owns_native_client
+                                and get_settings().memory.live_verification):
+                            try:
+                                endpoint = Endpoint.from_chat(self.llm_settings)
+                            except ValueError:
+                                pass
+                        verifier.available(endpoint is not None)
+                        if endpoint:
+                            remember_turn(normalized, reply, endpoint=endpoint)
+                        else:
+                            remember_turn(normalized, reply)
                         return reply
 
                     if attempt < retries:

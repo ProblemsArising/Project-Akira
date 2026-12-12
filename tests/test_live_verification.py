@@ -136,3 +136,102 @@ class PolicyTests(unittest.TestCase):
         result = Verdict("user_preference", "user", "like tea", "like tea")
         self.assertIsNone(supported_text(result, "I don't like tea", "Good."))
 
+
+from ai import memory
+from ai.local_verifier import Endpoint, Verdict
+
+
+class IntegrationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.service = Verification()
+        for context in (patch.object(memory, "_memory_file", return_value=Path(directory.name) / "test.db"),
+                        patch.object(memory, "verifier", self.service), patch("ai.verification.Timer"),
+                        patch.dict(os.environ, AKIRA_SETTINGS_FILE=str(Path(directory.name) / "config.json"))):
+            context.start()
+            self.addCleanup(context.stop)
+        get_settings(reload=True)
+        self.endpoint = Endpoint("127.0.0.1", 1234, "test")
+
+    def queue(self, reply="I adore sea otters."):
+        memory.remember_turn("Tell me about animals", reply, endpoint=self.endpoint)
+        self.assertIsNotNone(self.service.pending)
+        return Verdict("akira_opinion", "assistant", reply, reply)
+
+    def finish(self, verdict):
+        with patch.object(memory, "check_local", return_value=verdict):
+            self.service._run(self.service.generation)
+
+    def test_pending_evidence_and_edit(self):
+        self.finish(self.queue())
+        record, = memory.load_memory()["facts"]
+        self.assertEqual(record["status"], "review")
+        self.assertEqual(record["speaker"], "assistant")
+        self.assertEqual(record["evidence"], "I adore sea otters.")
+        self.assertNotIn("otters", memory.build_memory_context("otters"))
+        memory.review_memory(memory.review_token(record), approve=True, wording="I like river otters")
+        self.assertEqual(memory.list_opinions(), ["I like river otters"])
+        self.assertIn("river otters", memory.build_memory_context("otters"))
+
+    def test_conflicting_fox_does_not_replace_manual_opinion(self):
+        memory.save_opinion("My favorite animal is the cat")
+        reply = "I'd have to go with the fox because they are clever."
+        memory.remember_turn("What's your favorite animal and why?", reply, endpoint=self.endpoint)
+        self.finish(Verdict("akira_opinion", "assistant", reply, reply))
+        original, suggestion = memory.load_memory()["facts"]
+        self.assertEqual(suggestion["verification"], "Supported by quoted text")
+        self.assertTrue(suggestion["conflict"])
+        self.assertEqual(memory.list_opinions(), [original["text"]])
+        self.assertNotIn("fox", memory.build_memory_context("fox"))
+
+    def test_deleted_rejected_and_forgotten_stay_inactive(self):
+        for action in ("delete", "reject", "forget"):
+            with self.subTest(action=action):
+                memory.clear_memory()
+                reply = "I like sea otters."
+                verdict = self.queue(reply)
+                fact, = memory.load_memory()["facts"]
+                token = memory.review_token(fact)
+                if action == "reject":
+                    memory.review_memory(token, approve=False)
+                elif action == "forget":
+                    memory.review_memory(token, approve=True)
+                    memory.manage_memory(memory.review_token(memory.load_memory()["facts"][0]), "forget")
+                else:
+                    memory.manage_memory(token, action)
+                before = memory.load_memory()
+                self.finish(verdict)
+                self.assertEqual(memory.load_memory(), before)
+
+    def test_clear_disable_and_edit_while_waiting(self):
+        for action in ("edit", "clear", "disable", "session"):
+            memory.clear_memory()
+            update_settings({"memory": {"live_verification": True}})
+            memory.save_opinion("I like apples")
+            result = self.queue()
+            if action == "edit":
+                memory.save_opinion("I prefer pears", "I like apples")
+            if action == "clear":
+                memory.clear_memory()
+            if action == "disable":
+                update_settings({"memory": {"live_verification": False}})
+            if action == "session":
+                self.service.invalidate()
+            before = memory.load_memory()
+            self.finish(result)
+            self.assertEqual(memory.load_memory(), before)
+
+    def test_user_preference_dedup_and_failure_fallback(self):
+        memory.save_memory({"turns": [], "facts": []})
+        user = "I adore hot tea."
+        memory.remember_turn(user, "Cool", endpoint=self.endpoint)
+        self.finish(Verdict("user_preference", "user", user, user))
+        self.assertEqual(memory.load_memory()["facts"][0]["category"], "user_preference")
+        memory.remember_turn(user, "Cool", endpoint=self.endpoint)
+        self.assertIsNone(self.service.pending)
+        self.queue("I enjoy music.")
+        with patch.object(memory, "check_local", side_effect=TimeoutError):
+            self.service._run(self.service.generation)
+        self.assertEqual(self.service.status()["state"], "unavailable")
+        self.assertEqual(len(memory.load_memory()["facts"]), 2)

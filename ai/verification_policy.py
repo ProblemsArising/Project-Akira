@@ -69,3 +69,17 @@ def supported_text(result: Verdict, user: str, assistant: str) -> str | None:
         if not (PERSONAL.search(clause) and PREFERENCE.search(clause)):
             return None
     return clause.rstrip(".! ")
+
+
+def identity(text: str) -> tuple[str, str]:
+    """Normalize a few common paraphrases without equating positive and negative likes."""
+    text = re.sub(r"\s+", " ", text.casefold().strip(" .!")).replace("favourite", "favorite")
+    text = text.replace("colour", "color")
+    favorite = re.fullmatch(r"(?:my )?(?:favorite|preferred|go-to) ([\w -]+?) (?:is|would be) (.+)", text)
+    if favorite:
+        value = re.split(r" because |, ", favorite[2])[0]
+        return "favorite " + favorite[1], re.sub(r"^(the|an?) ", "", value)
+    like = re.fullmatch(r"i (like|adore|love|enjoy|dislike|hate|don't like|do not like) (.+)", text)
+    if like:
+        return "like " + like[2], "yes" if like[1] in ("like", "adore", "love", "enjoy") else "no"
+    return "literal", text
