@@ -1,23 +1,23 @@
 # PyInstaller Windows build
 
-Issue #21 creates a reproducible **one-folder** Windows build. One-folder mode
-is intentional: Project Akira includes CUDA, CTranslate2, scientific Python,
+The Windows build uses **one-folder** mode. Project Akira includes CUDA, CTranslate2, scientific Python,
 pywebview, audio, and WebUI assets. It starts faster and is easier to diagnose
 than unpacking those dependencies from a one-file executable on every launch.
-The Windows installer in issue #22 will install this folder normally.
+The [Windows installer](windows_installer.md) packages this entire directory.
 
 ## Install build dependencies
 
 Use the same Python 3.10 virtual environment used to run Project Akira:
 
 ```powershell
+python -m pip install pip==24.0
 python -m pip install -r requirements-build.txt
 ```
 
 ## Build
 
 ```powershell
-python build_windows.py
+python build_windows.py --version 0.7.0
 ```
 
 The script runs the full unit-test suite first and then creates:
@@ -34,7 +34,7 @@ Do not move only the EXE. The complete `ProjectAkira` folder is the application.
 For a diagnostic build with a visible console:
 
 ```powershell
-python build_windows.py --console
+python build_windows.py --version 0.7.0 --console
 ```
 
 ## Test the frozen build
@@ -66,10 +66,9 @@ location for portable testing.
 
 The build does not include an LLM or Whisper model. LM Studio remains external,
 and Faster-Whisper downloads the selected model to the user's normal cache.
-Bundling managed models belongs to later milestones.
+The Models page can install a managed runtime and download GGUF weights. The package includes RVC libraries. Supply your own trusted voice model.
 
 ## Antivirus note
 
 Unsigned PyInstaller applications can receive reputation or heuristic warnings.
-Issue #22 creates the installer; production code signing can be added later when
-a signing certificate is available.
+Check the downloaded installer against the release checksum before installation.

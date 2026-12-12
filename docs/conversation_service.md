@@ -23,7 +23,7 @@ The same service can already process text without recording or Whisper:
 result = service.process_text("Hello, Akira", speak=True)
 ```
 
-This is the entry point the future WebUI can use for its text box.
+The Chat page submits typed messages to `POST /api/chat`, which routes them through this service.
 
 ## One voice turn
 
@@ -32,7 +32,7 @@ result = service.process_voice_once()
 ```
 
 This records, transcribes, generates a reply, and speaks exactly once. It is
-useful for push-to-talk or a future start/stop listening controller.
+useful for callers that need a single recording.
 
 ## Dependency injection
 
@@ -50,8 +50,6 @@ service = ConversationService(
 This avoids importing CUDA, audio devices, TTS, or VMC when testing the
 conversation orchestration itself.
 
-## Current stop behavior
+## Stopping listening
 
-`request_stop()` stops `run_voice_loop()` after the current blocking microphone
-recording finishes. Issue #5 can make the recorder itself interruptible when
-start/stop listening controls are implemented.
+The built-in recorder checks a stop event during calibration and recording. Use `stop_listening(wait=True)` to wait for the background loop to finish. A custom blocking recorder needs its own cancellation support. See [listening controls](listening_controls.md).

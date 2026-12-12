@@ -1,8 +1,7 @@
-"""Temporary terminal controls for starting and stopping microphone listening.
+"""Terminal controls for starting and stopping microphone listening.
 
-The future WebUI should call ``ConversationService.start_listening`` and
-``ConversationService.stop_listening`` directly. This small command interface
-exists so the controls can be tested before the WebUI is built.
+The CLI and the WebUI listening endpoints both use the start and stop
+methods on ``ConversationService``.
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 # Conversation history page
 
-Issue #12 adds a browser interface for the complete SQLite chat history created
-by Project Akira.
+The History page browses complete conversations in SQLite. Deleting a conversation leaves the separate [long-term memory store](memory.md) intact.
 
 Start the backend:
 
@@ -30,7 +29,8 @@ http://127.0.0.1:8000/history
 ## API additions
 
 ```text
-GET    /api/conversations?query=search text
+GET    /api/conversations?query=search%20text
+POST   /api/conversations/{id}/activate
 GET    /api/conversations/{id}/summary
 PATCH  /api/conversations/{id}
 DELETE /api/conversations/{id}

@@ -1,8 +1,7 @@
 """Interactive text-message input for Project Akira.
 
-The future WebUI can call :meth:`ConversationService.process_text` directly.
-This module provides a small terminal interface today so typed conversations
-can be used and tested without microphone or Whisper input.
+The terminal and Chat page share ``ConversationService.process_text``.
+Typed conversations require neither a microphone nor Whisper input.
 """
 
 from __future__ import annotations

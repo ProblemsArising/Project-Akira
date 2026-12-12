@@ -4,7 +4,7 @@ Long-term memory and chat history serve different purposes:
 
 - ``ai/memory.py`` stores a compact set of facts and recent/relevant turns for
   prompting the LLM.
-- This module stores complete user/Akira turns for the future WebUI history
+- This module stores complete user/Akira turns for the WebUI history
   viewer, search, and conversation management.
 
 Only Python's standard library is used so history is available in every build.
@@ -56,7 +56,7 @@ def _title_from_text(text: str, max_length: int = 80) -> str:
 
 @dataclass(frozen=True, slots=True)
 class ConversationSummary:
-    """Small conversation record used by a future history sidebar."""
+    """Small conversation record used by the History page."""
 
     id: int
     title: str
@@ -84,7 +84,7 @@ class ChatHistoryStore:
     """Thread-safe SQLite access for Project Akira chat history.
 
     A fresh SQLite connection is used per operation. This avoids SQLite's
-    default same-thread connection restriction when the future WebUI submits
+    default same-thread connection restriction when the WebUI submits
     work from background threads.
     """
 
@@ -397,7 +397,7 @@ class ChatHistoryStore:
         return [self._turn_from_row(row) for row in rows]
 
     def rename_conversation(self, conversation_id: int, title: str) -> None:
-        """Rename a conversation for the future WebUI."""
+        """Rename a conversation for the WebUI."""
 
         normalized = _title_from_text(title)
         with self._lock, self._connection() as connection:

@@ -1,7 +1,6 @@
 # Desktop launcher
 
-Issue #16 adds a native pywebview shell around Project Akira's existing WebUI.
-It does not replace FastAPI or duplicate the frontend.
+The native pywebview windows display the same local FastAPI pages as the browser interface.
 
 ## Run
 
@@ -18,7 +17,7 @@ The launcher:
 2. Starts Uvicorn and the existing FastAPI app in a background thread.
 3. Waits for `/api/health` to respond.
 4. Opens the Chat page in a native pywebview window.
-5. Gracefully stops FastAPI when the final window closes.
+5. Stops FastAPI when the application exits. Closing to the tray keeps it running.
 
 `python server.py` and all `assistant.py` CLI modes remain available.
 
@@ -43,16 +42,8 @@ toggle persist across launches. On Windows the browser profile is stored under:
 %LOCALAPPDATA%\Project Akira\WebView
 ```
 
-No model, prompt, transcript, or audio data is sent to pywebview. The window
-loads only Project Akira's loopback FastAPI address.
+The window loads the loopback UI, which can display private prompts and transcripts. See [data storage and privacy](../README.md#local-data-and-privacy) for network behavior.
 
-## Scope
+## Desktop controls
 
-This checkpoint creates only the main application window. Later v0.3 issues add:
-
-- A separate avatar window
-- Remembered sizes and positions
-- A system tray icon
-- Launch at Windows startup
-- PyInstaller packaging
-- A Windows installer
+By default, the [avatar window](avatar_window.md) opens alongside chat. [Window positions](window_persistence.md) are saved independently. If closing the window hides it, use **Quit Project Akira** from the [system tray](system_tray.md) before upgrading. See [Windows startup](windows_startup.md) and the [installer guide](windows_installer.md).

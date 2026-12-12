@@ -3,8 +3,8 @@
 This module owns a local ``llama-server`` process and exposes it through the
 same OpenAI-compatible conversation implementation used by other backends.
 Model downloading and hardware presets are handled by the Models-page tools.
-Richer health reporting is added by a later v0.5 issue. Basic process cleanup
-is included here so managed servers never survive a normal Project Akira shutdown.
+The backend health check reads the managed process registry. Closing the
+backend stops the server it owns.
 """
 
 from __future__ import annotations

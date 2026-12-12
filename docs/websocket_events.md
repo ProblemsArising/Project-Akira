@@ -50,7 +50,7 @@ The server answers with `connection.pong` and echoes the supplied data.
 The server answers with `status.snapshot` without loading heavy AI components.
 All actual application actions remain normal HTTP requests.
 
-## Events
+## Conversation and lifecycle events
 
 | Event | Meaning |
 | --- | --- |
@@ -69,9 +69,23 @@ All actual application actions remain normal HTTP requests.
 | `chat.reply_ready` | Visible LLM text is ready, before optional TTS finishes |
 | `chat.completed` | TTS/history processing finished for the turn |
 | `chat.failed` | The turn failed or produced an empty reply |
-| `conversation.changed` | A new history conversation became active |
+| `conversation.changed` | The active conversation changed |
 | `history.error` | A completed turn could not be written to SQLite |
 | `system.shutdown` | The backend is shutting down |
+
+## Updates from other pages
+
+| Events | When to refresh |
+| --- | --- |
+| `history.conversation_renamed`, `history.conversation_deleted` | Reload the conversation list |
+| `settings.updated` | Refresh the saved settings snapshot |
+| `personality.created`, `personality.updated`, `personality.changed`, `personality.deleted` | Refresh presets and the active selection |
+| `model.changed`, `model.loaded`, `model.unloaded` | Check the selected model and its state |
+| `model.download.started`, `model.download.cancelled`, `model.download.deleted` | Refresh managed downloads |
+| `model.hardware_preset.applied` | Read the applied launch settings |
+| `avatar.model.changed` | Refresh the embedded avatar selection |
+
+Use the [memory REST endpoints](api_backend.md#common-endpoints) to fetch current records and prompt previews.
 
 ## Browser example
 

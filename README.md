@@ -74,10 +74,10 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 
 ## Download and install
 
-Download the latest Windows installer from the [Releases page](https://github.com/ProblemsArising/Project-Akira/releases/latest):
+Download the Windows installer and its matching `.sha256` file from [v0.7.0](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.7.0). See [checksum verification](docs/windows_installer.md#verify-a-download) before running the installer.
 
 ```text
-ProjectAkira-Setup-<version>.exe
+ProjectAkira-Setup-0.7.0.exe
 ```
 
 Run the installer and launch **Project Akira** from the Start menu or the optional desktop shortcut. The installer is per-user and does not require administrator privileges.
@@ -97,7 +97,7 @@ Run the installer and launch **Project Akira** from the Start menu or the option
   - **OpenAI-compatible server** — local or remote
 - Audio input and output devices only when using voice features
 - A `.vrm` model only when using a custom embedded avatar
-- A Discord bot token and internet access only when enabling Discord integration
+- A bot token and internet access for optional Discord integration
 
 An NVIDIA GPU is optional. Project Akira can install a CUDA runtime for supported NVIDIA systems, a Vulkan runtime for compatible GPUs, or a CPU-only fallback. Actual model capacity and speed depend on the selected GGUF, context size, available memory, drivers, and other running applications.
 
@@ -140,7 +140,7 @@ The managed runtime is installed separately from Project Akira, validated with `
 3. Enter the server's `/v1` base URL, optional API key, and model ID.
 4. Test and save the selection.
 
-After configuring a model, open **Audio** to choose microphone and output devices. Personality, speech, avatar, memory, startup, and other behavior can be adjusted under **Settings**. Voice, avatar, Discord, VMC, and speech output can each be disabled independently.
+Open **Audio** to choose and calibrate your microphone. To change playback, open **Settings**, expand **Advanced settings** under Audio and set **Output device**. Use **Personalities** to change the active preset and **Memory & Opinions** to review suggestions. Configure Discord on its own page.
 
 ### Built-in voice conversion (optional)
 
@@ -157,7 +157,7 @@ See [Voice-model selection](docs/voice_models.md) and [Internal RVC inference](d
 
 ## Managed llama.cpp details
 
-Project Akira v0.5 pins a tested official llama.cpp release rather than silently following the latest upstream build. The runtime installer:
+Project Akira pins a tested official llama.cpp release rather than silently following the latest upstream build. The runtime installer:
 
 1. Downloads resumable `.part` files.
 2. Verifies pinned SHA-256 hashes.
@@ -187,7 +187,7 @@ This directory contains settings, personalities, conversation history, memory, D
 
 Source checkouts use the repository's `data` directory unless another data directory is explicitly configured.
 
-Project Akira is designed for local use and does not require a cloud service by itself. When using Managed llama.cpp or another local backend, prompts and replies remain on the local machine. A remote OpenAI-compatible endpoint receives requests according to that service's own privacy policy. Discord integration sends and receives data through Discord only when it is enabled.
+Project Akira is designed for local use and does not require a cloud service by itself. When using Managed llama.cpp or another local backend, prompts and replies remain on the local machine. A remote OpenAI-compatible endpoint receives requests according to that service's own privacy policy. Discord DMs use separate short-term sessions but share long-term memory. Review [Discord privacy](docs/discord.md#sessions-and-privacy) before adding users.
 
 ## Run from source
 
@@ -209,6 +209,8 @@ To enable internal RVC in a source checkout, use pip 24.0 for the legacy Fairseq
 ```powershell
 python -m pip install pip==24.0
 python -m pip install -r requirements-rvc.txt
+
+# NVIDIA CUDA 12.8 only
 python -m pip install --force-reinstall -r requirements-rvc-cuda.txt
 ```
 
@@ -250,7 +252,7 @@ Run the backend directly for WebUI development:
 python server.py --reload
 ```
 
-The development server defaults to:
+The development server defaults to the following address.
 
 ```text
 http://127.0.0.1:8000
@@ -267,7 +269,7 @@ python -m unittest discover -s tests -v
 Run a single test module:
 
 ```powershell
-python -m unittest tests.test_conversation -v
+python -m unittest discover -s tests -p test_conversation.py -v
 ```
 
 ## Build the Windows application
@@ -282,13 +284,13 @@ python -m pip install -r requirements-build.txt
 Create a diagnostic build with a visible console:
 
 ```powershell
-python build_windows.py --console
+python build_windows.py --version 0.7.0 --console
 ```
 
 Create the normal windowed build:
 
 ```powershell
-python build_windows.py
+python build_windows.py --version 0.7.0
 ```
 
 The PyInstaller distribution is written to:
@@ -317,7 +319,14 @@ To package an already tested PyInstaller distribution:
 python build_installer.py --version 0.7.0 --skip-app-build
 ```
 
-Detailed technical notes are available under [`docs`](docs/), including:
+## Documentation
+
+Browse the [documentation index](docs/README.md) for all guides.
+
+- [Memory, opinions and prompt preview](docs/memory.md)
+- [Discord direct messages](docs/discord.md)
+- [Runtime settings](docs/runtime_settings.md)
+- [Local API](docs/api_backend.md)
 
 - [Managed llama.cpp runtime](docs/llama_cpp_runtime.md)
 - [Managed llama.cpp backend](docs/llama_cpp_backend.md)
@@ -393,7 +402,7 @@ Before submitting a change:
 4. Keep commits scoped to one issue or feature.
 5. Reference the related issue in the pull request.
 
-Bug reports should include the Project Akira version, Windows version, selected backend, relevant settings, and the complete error message or traceback.
+Bug reports should include the Project Akira version, Windows version, selected backend, relevant settings, and the relevant error message or traceback. Redact tokens, private conversations, prompts and memory exports before sharing.
 
 ## License
 

@@ -1,6 +1,6 @@
 # Launch Project Akira when Windows starts
 
-Issue #20 connects the existing `general.launch_on_startup` setting to the
+The `general.launch_on_startup` setting controls registration in the
 current user's Windows startup registry.
 
 ## Enable it
@@ -42,8 +42,7 @@ current paths whenever `launch_on_startup` remains enabled.
 ## Packaged application
 
 When Project Akira is frozen by PyInstaller, the same feature automatically
-registers the packaged executable instead of Python and `desktop.py`. No
-separate startup implementation is needed for issues #21 or #22.
+registers the packaged executable instead of Python and `desktop.py`. Uninstalling removes the startup entry.
 
 ## Status endpoint
 

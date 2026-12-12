@@ -94,8 +94,8 @@ with RVCConverter(config) as converter:
     speaker.speak("Testing Akira's internal voice conversion.")
 ```
 
-For diagnostics or future audio consumers, `speaker.render(text)` returns the
-final converted `SynthesizedAudio` without playing it, and
+For diagnostics, call `speaker.render(text)` inside the converter context. It returns the
+converted `SynthesizedAudio` without playback, or `None` for empty input. Then
 `speaker.play_audio(buffer)` plays an existing synthesized or converted buffer.
 Playback adapts channel count and sample rate to the chosen endpoint and blocks
 until the utterance finishes.

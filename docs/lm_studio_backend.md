@@ -31,7 +31,7 @@ model discovery, loading, and unloading:
 - `POST /api/v1/models/load`
 - `POST /api/v1/models/unload`
 
-Model download management is intentionally deferred to issue #33.
+Manage LM Studio downloads in LM Studio. The [GGUF download manager](llama_cpp_backend.md#managed-model-downloads) serves the separate managed llama.cpp backend.
 
 ## Configuration
 

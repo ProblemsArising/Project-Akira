@@ -1,6 +1,6 @@
 # Remember window sizes and positions
 
-Issue #18 makes the native desktop launcher restore the main WebUI and
+The native desktop launcher restores the main WebUI and
 avatar-stage windows where the user left them.
 
 The following state is stored independently for each window:

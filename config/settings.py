@@ -98,8 +98,8 @@ class LLMSettings:
 @dataclass
 class PersonalitySettings:
     preset: str = "gamer"
-    # Empty means use ai/personality.py's built-in gamer prompt. The future
-    # WebUI can save a complete custom prompt here.
+    # An empty override uses the selected preset. The editor clears this
+    # legacy field when activating a preset.
     prompt: str = ""
 
 
@@ -431,8 +431,7 @@ def reload_settings() -> AppSettings:
 def update_settings(changes: Mapping[str, Any]) -> AppSettings:
     """Merge a nested mapping into the current settings and persist it.
 
-    This API is deliberately shaped for the future WebUI, which will be able to
-    send updates such as::
+    The Settings page submits partial updates in this form::
 
         update_settings({"audio": {"end_silence_seconds": 1.4}})
     """

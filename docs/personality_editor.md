@@ -1,6 +1,6 @@
 # Personality editor
 
-Issue #13 adds a dedicated browser editor for Project Akira personality presets.
+Open Personalities to manage the personality layer of Akira’s prompt.
 
 Start the backend:
 
@@ -18,7 +18,7 @@ http://127.0.0.1:8000/personalities
 
 - View and search saved personality presets
 - Create custom presets
-- Edit names, descriptions, and full system prompts
+- Edit names, descriptions, and personality prompts
 - Duplicate any preset, including the protected built-in Gamer Companion
 - Activate a preset without restarting Project Akira
 - Preserve the current conversation context when changing personality
@@ -72,3 +72,5 @@ personality.deleted
 
 Activating or editing the active preset updates the already-loaded LLM system
 prompt in place. Existing short-term conversation messages are preserved.
+
+Use [Prompt preview](memory.md#prompt-preview) to see the active preset alongside core identity, behavior rules, runtime information and retrieved memories. A draft reflects the current personality. The last request retains the personality used when it was sent.

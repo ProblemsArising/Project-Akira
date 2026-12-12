@@ -5,7 +5,8 @@ an independent short-term LLM context. The current saved conversation ID is
 stored in a small JSON mapping next to the chat-history database so the same
 conversation can be restored after Project Akira restarts.
 
-Issue #72 uses ``start_new_conversation`` for the Discord ``/new`` command.
+The Discord ``/new`` command resets short-term context. The default backends
+share the application memory store.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""FastAPI backend for Project Akira's future WebUI.
+"""FastAPI backend for Project Akira's desktop and browser interfaces.
 
 The HTTP layer is deliberately thin. Conversation behavior remains inside
 ``ConversationService`` while this module translates HTTP requests into service
@@ -1043,7 +1043,7 @@ def create_app(
 ) -> FastAPI:
     """Create the FastAPI application.
 
-    Supplying a runtime is mainly useful for tests and future desktop-shell
+    Supplying a runtime is mainly useful for tests and desktop-shell
     embedding. The production server uses one process-wide runtime.
     """
 
@@ -1078,10 +1078,11 @@ def create_app(
 
     application = FastAPI(
         title="Project Akira API",
-        version="0.2.0-alpha",
+        version="0.7.0",
         description=(
             "Local HTTP and WebSocket backend for Project Akira's chat, "
-            "listening controls, settings, conversation history, and live state."
+            "listening controls, settings, history, memory, opinions, prompt preview, "
+            "models, audio, avatars, Discord and live state."
         ),
         lifespan=lifespan,
     )

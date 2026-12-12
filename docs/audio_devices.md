@@ -64,7 +64,7 @@ When no explicit output is selected, the original direct pyttsx3 playback path i
 
 ## Reusable API
 
-The future WebUI can use:
+The Audio page uses the local API. Python integrations can import the device helpers directly.
 
 ```python
 from audio.devices import (

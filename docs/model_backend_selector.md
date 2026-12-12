@@ -1,6 +1,6 @@
 # Model and backend selector
 
-Issue #15 adds a dedicated model page at:
+Configure the chat backend on the Models page.
 
 ```text
 http://127.0.0.1:8000/models
@@ -39,7 +39,9 @@ API, and similar software. Because generic compatibility servers do not share a
 standard reasoning-control parameter, Project Akira uses reasoning mode `auto`
 for this backend.
 
-### Managed llama.cpp downloads
+### Managed llama.cpp
+
+Install the [runtime](llama_cpp_runtime.md) and select a local GGUF. Apply a [hardware preset](hardware_presets.md), then check [backend health](backend_health.md). Runtime installation and model downloads are independent.
 
 The same Models page includes a Project Akira-managed GGUF directory. A direct
 HTTP or HTTPS model URL can be downloaded in the background, optionally checked

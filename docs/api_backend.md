@@ -1,8 +1,6 @@
 # FastAPI backend
 
-Project Akira's HTTP and WebSocket backend is the foundation for the v0.2 WebUI. It keeps the
-existing CLI intact and exposes the reusable `ConversationService`, listening
-controls, settings, and SQLite history through local REST endpoints.
+The desktop launcher and browser UI share a FastAPI backend. Keep it on loopback. Its routes can expose conversations, model prompts and settings, and perform changes to local files.
 
 ## Install
 
@@ -19,7 +17,7 @@ python server.py
 The server binds to `127.0.0.1:8000` by default, so it is accessible only from
 the same computer.
 
-Interactive API documentation is available at:
+Interactive API documentation is available at the following addresses. The published v0.7.0 installer still displays the old `0.2.0-alpha` API label. Check `BUILD_INFO.json` in the application directory for the packaged version.
 
 - `http://127.0.0.1:8000/docs`
 - `http://127.0.0.1:8000/redoc`
@@ -30,7 +28,7 @@ During backend development, automatic reload can be enabled:
 python server.py --reload
 ```
 
-## Initial endpoints
+## Common endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -39,11 +37,23 @@ python server.py --reload
 | POST | `/api/chat` | Send a typed message through `ConversationService` |
 | POST | `/api/conversations` | Start a new history conversation |
 | GET | `/api/conversations` | List recent conversations |
-| GET | `/api/conversations/{id}` | Read turns in one conversation |
+| GET | `/api/conversations/{conversation_id}` | Read turns in one conversation |
 | POST | `/api/listening/start` | Start microphone listening in the background |
 | POST | `/api/listening/stop` | Stop microphone listening |
 | GET | `/api/settings` | Read the current settings snapshot |
 | WS | `/api/events` | Live chat, voice, listening, and status events |
+| PATCH | `/api/settings` | Update selected settings |
+| POST | `/api/conversations/{conversation_id}/activate` | Continue a saved conversation |
+| GET | `/api/memories?include_opinions=true` | Read records with statuses and source information |
+| POST | `/api/memories/review` | Submit `token` and boolean `approve` |
+| POST | `/api/memories/manage` | Submit `token` and `action` (forget, restore or delete) |
+| POST | `/api/memories/export` | Send `{}` and receive a local path |
+| GET | `/api/opinions` | List active opinion text |
+| POST | `/api/opinions` | Submit `text` and optionally `previous_text` to edit |
+| GET | `/api/prompt-preview` | Last attempted chat request's prompt fields, or `null` |
+| POST | `/api/prompt-preview` | Send a nonblank `message` for a draft without generating a reply |
+
+Use the current record token for mutations. Refresh the list on HTTP 409 before retrying. See [memory and preview](memory.md), [Discord](discord.md), [Models](model_backend_selector.md) and [Personalities](personality_editor.md) for feature-specific behavior.
 
 Example chat request:
 

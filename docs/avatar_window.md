@@ -1,6 +1,6 @@
 # Separate avatar window
 
-Issue #17 adds a second native pywebview window to the desktop launcher.
+The desktop launcher can open a second native pywebview window for the avatar.
 
 Run:
 
@@ -13,12 +13,7 @@ another. The avatar stage listens to the same `/api/events` WebSocket stream and
 reacts to listening, transcription, thinking, speaking, error, and shutdown
 states.
 
-## Current scope
-
-The window is the desktop shell for the future embedded VRM renderer. Until the
-v0.4 avatar milestone is implemented, the stage displays a lightweight reactive
-companion face while the existing VMC/VSeeFace pipeline continues to operate
-normally.
+The embedded renderer supports idle motion, gestures, facial expressions and lip sync. Choose the VRM in the normal window before enabling the display-only transparent overlay. See [avatar output modes](avatar_output_backends.md) for combined VMC and embedded output.
 
 ## Settings
 
@@ -28,7 +23,8 @@ These existing settings control the stage:
 {
   "general": {
     "open_avatar_window": true,
-    "avatar_always_on_top": false
+    "avatar_always_on_top": false,
+    "avatar_transparent_window": false
   }
 }
 ```
@@ -71,5 +67,4 @@ The renderer bundles Three.js and `@pixiv/three-vrm`, so loading the avatar does
 not require internet access. The existing VMC/VSeeFace output remains available
 and is not changed by selecting an embedded model.
 
-Issue #23 only loads and frames the avatar. Mouth visemes, facial expressions,
-idle movement, and body poses are added by the following v0.4 issues.
+Converted speech drives the mouth from the final audio waveform. Direct TTS can use estimated timing. See [voice conversion](rvc_inference.md).
