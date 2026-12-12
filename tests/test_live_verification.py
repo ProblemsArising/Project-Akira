@@ -103,3 +103,36 @@ class LocalRequestTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_local(endpoint, "a", "b", Cancellation())
             self.assertEqual(conn.request.call_count, 2)
+
+
+class PolicyTests(unittest.TestCase):
+    def test_fox_paraphrase_and_evidence(self):
+        from ai.local_verifier import Verdict
+        from ai.verification_policy import eligible, supported_text
+        question = "Which animal is your favorite animal and why?"
+        answer = "My pick would be the fox because they're clever."
+        self.assertTrue(eligible(question, answer))
+        result = Verdict("akira_opinion", "assistant", answer, answer)
+        self.assertEqual(supported_text(result, question, answer), "My favorite animal is the fox")
+        self.assertIsNone(supported_text(result, question, "Not true. " + answer + " Just kidding."))
+
+    def test_no_checks_for_small_talk_explicit_saves_or_fiction(self):
+        from ai.verification_policy import eligible
+        for text in ["Hi there", "Remember that I adore cats", "Do you recall our trip?",
+                     "I adore cats. Just kidding!", "Imagine we beat Minecraft", "My password is cats"]:
+            self.assertFalse(eligible(text, "Okay."), text)
+        self.assertTrue(eligible("We finally beat Minecraft together.", "Awesome!"))
+
+    def test_no_speculative_recall_or_partial_negation(self):
+        from ai import memory
+        from ai.verification_policy import supported_text
+        from ai.local_verifier import Verdict
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+                memory, "_memory_file", return_value=Path(folder) / "memory.db"):
+            memory.remember_turn("Do you recall our skydiving trip?", "I love skydiving with you.")
+            memory.remember_turn("I like skydiving. Just kidding!", "Cool.")
+            self.assertEqual(memory.load_memory()["facts"], [])
+            self.assertNotIn("skydiving", memory.build_memory_context("skydiving", recent_turns=4))
+        result = Verdict("user_preference", "user", "like tea", "like tea")
+        self.assertIsNone(supported_text(result, "I don't like tea", "Good."))
+

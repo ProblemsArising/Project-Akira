@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from ai.embeddings import semantic_search
+from ai import verification_policy as policy
 from config.settings import PROJECT_ROOT, get_settings
 
 DEFAULT_MEMORY_FILE = PROJECT_ROOT / "data" / "memories.db"
@@ -895,10 +896,14 @@ def _favorite_answer(question: str, reply: str) -> str | None:
 
 def _conversation_candidates(user_text: str, assistant_text: str):
     """Suggest durable shared experiences and first-person assistant preferences."""
-    answer = _favorite_answer(user_text, assistant_text)
+    if policy.RECALL.search(user_text) or policy.UNSAFE.search(user_text):
+        return
+    answer = None if policy.UNSAFE.search(assistant_text) else _favorite_answer(user_text, assistant_text)
     if answer:
         yield answer, MemoryCategory.AKIRA_OPINION, "Akira reply"
     for speaker, message in (("user", user_text), ("assistant", assistant_text)):
+        if policy.UNSAFE.search(message):
+            continue
         for statement in _split_statements(message):
             text = _clean_fact_text(statement.strip('“”" *'))
             if not 8 <= len(text) <= 220 or "?" in statement:
@@ -941,12 +946,19 @@ def remember_turn(user_text: str, assistant_text: str) -> None:
 
     with _memory_db(write=True) as db:
         turn = {"time": _now(), "user": user_text, "assistant": assistant_text}
+        records = _extract_fact_records(user_text)
+        manual = any(record.explicit for record in records)
+        risky = not manual and bool(policy.RECALL.search(user_text) or policy.UNSAFE.search(user_text))
+        if risky or (not manual and policy.UNSAFE.search(assistant_text)):
+            turn["withheld"] = True
         db.execute("INSERT INTO turns (record) VALUES (?)", (json.dumps(turn),))
         db.execute(
             "DELETE FROM turns WHERE id IN (SELECT id FROM turns ORDER BY id DESC LIMIT -1 OFFSET ?)",
             (max(0, int(get_settings().memory.max_turns)),),
         )
-        for candidate in _extract_fact_records(user_text):
+        for candidate in records:
+            if risky and candidate.kind != "reference":
+                continue
             _store_fact(
                 db, candidate.text, source="auto", kind=candidate.kind,
                 confidence=candidate.confidence, source_text=candidate.source_text, explicit=candidate.explicit,
@@ -1064,7 +1076,7 @@ def build_memory_context(
         turns = [json.loads(row[0]) for row in db.execute("SELECT record FROM turns ORDER BY id")]
     # Do not feed a leading question and speculative reply back as event evidence.
     turns = [turn for turn in turns if isinstance(turn, dict)
-             and not _is_recall_question(turn.get("user", ""))]
+             and not turn.get("withheld") and not policy.RECALL.search(turn.get("user", ""))]
     forgotten = [
         _normalize(fact["text"]) for fact in inactive
         if isinstance(fact, dict) and fact.get("status") == "forgotten"
