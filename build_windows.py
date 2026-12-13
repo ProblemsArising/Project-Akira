@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--console", action="store_true", help="Keep a console window for diagnostics.")
     parser.add_argument("--skip-tests", action="store_true", help="Skip the unit-test suite before building.")
     parser.add_argument("--no-clean", action="store_true", help="Keep prior PyInstaller work directories.")
-    parser.add_argument("--version", default=os.environ.get("AKIRA_VERSION", "0.3.0-dev"))
+    parser.add_argument("--version", default=os.environ.get("AKIRA_VERSION", "0.7.1"))
     return parser
 
 

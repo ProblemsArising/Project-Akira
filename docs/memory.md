@@ -8,7 +8,7 @@ Open **Memory & Opinions** in the desktop app or visit `/memory` on the [local s
 2. Open Memory & Opinions and choose **Refresh**. Filter by “color” and inspect **Source, dates, and scores**. A recognized correction marks the older preference as superseded. Ask separately about the current and previous colors.
 3. Ask “What's your favorite animal and why?” If Akira gives a recognizable answer, look under **Akira’s opinions** for a pending suggestion. Approve it if it reflects her answer. If extraction missed it, enter a first-person statement such as “My favorite animal is the fox” under **New opinion** and choose **Save opinion**.
 
-The v0.7.0 installer uses rules. On the v0.7.1 branch, [live model verification](live_verification.md) can suggest additional entries after a reply. Wording matters. A direct “Remember that…” command can save a user fact immediately. A question such as “Remember when we went skydiving?” does not establish an event. A model can still give an inaccurate answer.
+The v0.7.0 installer uses rules. In v0.7.1, [live model verification](live_verification.md) can suggest additional entries after a reply. Wording matters. A direct “Remember that…” command can save a user fact immediately. A question such as “Remember when we went skydiving?” does not establish an event. A model can still give an inaccurate answer.
 
 ## Review and control
 
