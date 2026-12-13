@@ -26,6 +26,20 @@ service.run_voice_loop()
 service.request_stop()
 ```
 
+## Continuous microphone capture
+
+Start Listening opens the selected device once and calibrates the room noise floor.
+The microphone stays open until Stop Listening or the listening loop exits.
+A callback copies frames into a bounded queue while the recorder waits for speech.
+If the reader falls behind, the oldest frames are dropped. The queue holds
+roughly one second of audio at the default settings.
+
+During transcription, generation and playback, incoming frames are discarded.
+Wait until Akira finishes speaking before starting the next turn. Speech during
+a reply cannot interrupt playback yet. Stop and restart listening to recalibrate
+after a change in background noise or input device. Standalone recordings still
+release the device after one turn.
+
 ## Interruptible microphone recording
 
 `audio.microphone.MicrophoneRecorder` owns a stop event. The recorder checks the

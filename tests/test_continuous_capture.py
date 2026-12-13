@@ -1,0 +1,111 @@
+import threading
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from audio.capture import ContinuousCapture
+from audio.microphone import MicrophoneRecorder
+
+
+class CaptureTests(unittest.TestCase):
+    def setUp(self):
+        stream = patch("audio.microphone.sd.InputStream")
+        self.factory = stream.start()
+        self.addCleanup(stream.stop)
+        rate = patch("audio.microphone._supported_input_sample_rate", return_value=48000)
+        rate.start()
+        self.addCleanup(rate.stop)
+        self.recorder = MicrophoneRecorder(input_device=7, frame_ms=20, calibration_seconds=.02,
+                                           min_record_seconds=.01, end_silence_seconds=.015)
+
+    def send(self, volume):
+        callback = self.factory.call_args.kwargs["callback"]
+        frame = np.full((960, 1), volume, dtype=np.float32)
+        callback(frame, len(frame), None, False)
+        frame.fill(0)  # PortAudio can reuse the source memory immediately.
+
+    @patch("audio.microphone.wav.write")
+    def test_two_turns_one_stream_and_no_playback_leak(self, write):
+        with self.recorder.session():
+            self.assertEqual(self.factory.call_args.kwargs["device"], 7)
+            self.assertEqual(self.factory.call_args.kwargs["blocksize"], 960)
+            capture = self.recorder._capture
+            read = capture.read
+            for turn in range(2):
+                frames = iter([0, .4, 0] if turn == 0 else [.4, 0])
+
+                def feed(size):
+                    self.send(next(frames))
+                    return read(size)
+
+                with patch.object(capture, "read", side_effect=feed):
+                    self.assertEqual(self.recorder.record(), "input.wav")
+                self.send(.9)
+                _, rate, data = write.call_args.args
+                self.assertEqual(rate, 48000)
+                self.assertEqual(len(data), 1920)
+                self.assertTrue(12000 < data.max() < 14000)
+            self.factory.return_value.close.assert_not_called()
+        self.factory.assert_called_once()
+        self.factory.return_value.close.assert_called_once()
+        self.assertEqual(write.call_count, 2)
+
+    @patch("audio.microphone.wav.write")
+    def test_stop_during_speech_and_restart(self, write):
+        with self.recorder.session():
+            capture = self.recorder._capture
+            read = capture.read
+            frames = iter([0, .5, None])
+
+            def feed(size):
+                volume = next(frames)
+                if volume is None:
+                    self.recorder.request_stop()
+                else:
+                    self.send(volume)
+                return read(size)
+
+            with patch.object(capture, "read", side_effect=feed):
+                self.assertIsNone(self.recorder.record())
+            self.factory.return_value.close.assert_called_once()
+        write.assert_not_called()
+        self.recorder.reset()
+        with self.recorder.session():
+            self.assertIsNone(self.recorder._capture.noise_floor)
+        self.assertEqual(self.factory.call_count, 2)
+        self.assertEqual(self.factory.return_value.close.call_count, 2)
+
+    def test_overflow_keeps_recent_frames_and_disconnect_exits(self):
+        capture = ContinuousCapture(self.factory, threading.Event(), device=None,
+                                    rate=1920, channels=1, frame_size=960)
+        self.addCleanup(capture.close)
+        with capture.window():
+            for value in (.1, .2, .3):
+                self.send(value)
+            self.assertAlmostEqual(capture.read(960)[0][0, 0], .2)
+            self.assertTrue(capture.read(960)[1])
+            self.factory.return_value.active = False
+            with self.assertRaisesRegex(RuntimeError, "stopped unexpectedly"):
+                capture.read(960)
+
+    def test_open_failure_releases_device(self):
+        self.factory.return_value.start.side_effect = RuntimeError("busy")
+        with self.assertRaisesRegex(RuntimeError, "busy"), self.recorder.session():
+            self.fail("Unexpected recording")
+        self.factory.return_value.close.assert_called_once()
+
+    def test_listening_loop_closes_stream_on_processing_error(self):
+        from app.conversation import ConversationService
+
+        def fail(_):
+            raise RuntimeError("transcription error")
+
+        service = ConversationService(
+            recorder=lambda: "test.wav", transcriber=fail, responder=str, speaker=print,
+            capture_session=self.recorder.session,
+        )
+        with self.assertRaisesRegex(RuntimeError, "transcription error"):
+            service.run_voice_loop()
+        self.assertFalse(service.is_listening)
+        self.factory.return_value.close.assert_called_once()

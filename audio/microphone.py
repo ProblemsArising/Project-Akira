@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections import deque
+from contextlib import contextmanager
 import threading
 import time
 
 import numpy as np
 import scipy.io.wavfile as wav
 import sounddevice as sd
+
+from audio.capture import CaptureStopped, ContinuousCapture
 
 SAMPLE_RATE = 16000
 AUDIO_FILE = "input.wav"
@@ -31,7 +34,7 @@ MIN_RECORD_SECONDS = 0.45
 # Safety cap so the recorder cannot run forever if background noise triggers it.
 MAX_RECORD_SECONDS = 45
 
-# Calibrate room noise at the start of each recording call.
+# Calibrate once per listening session or standalone recording.
 CALIBRATION_SECONDS = 0.6
 
 # Tune these if your mic/environment needs it.
@@ -53,7 +56,7 @@ def _stop_requested(stop_event: threading.Event | None) -> bool:
 
 
 def _record_noise_floor(
-    stream: sd.InputStream,
+    stream: sd.InputStream | ContinuousCapture,
     *,
     frame_size: int,
     sample_rate: int,
@@ -153,6 +156,7 @@ def _supported_input_sample_rate(
 def record_audio(
     output_file: str = AUDIO_FILE,
     *,
+    capture: ContinuousCapture | None = None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -180,7 +184,7 @@ def record_audio(
 
     print("\n🎤 Listening... start talking when ready. Press Ctrl+C to stop.")
 
-    stream_sample_rate = _supported_input_sample_rate(
+    stream_sample_rate = capture.rate if capture else _supported_input_sample_rate(
         input_device, requested_rate=sample_rate, channels=channels
     )
     frame_size = max(1, int(stream_sample_rate * frame_ms / 1000))
@@ -195,20 +199,26 @@ def record_audio(
     speech_start_time = None
     last_speech_time = None
 
-    with sd.InputStream(
+    source = capture.window() if capture else sd.InputStream(
         device=input_device,
         samplerate=stream_sample_rate,
         channels=channels,
         dtype="float32",
         blocksize=frame_size,
-    ) as stream:
-        noise_floor = _record_noise_floor(
-            stream,
-            frame_size=frame_size,
-            sample_rate=stream_sample_rate,
-            calibration_seconds=calibration_seconds,
-            stop_event=stop_event,
-        )
+    )
+    with source as stream:
+        noise_floor = capture.noise_floor if capture else None
+        calibrating = noise_floor is None
+        if calibrating:
+            noise_floor = _record_noise_floor(
+                stream,
+                frame_size=frame_size,
+                sample_rate=stream_sample_rate,
+                calibration_seconds=calibration_seconds,
+                stop_event=stop_event,
+            )
+            if capture:
+                capture.noise_floor = noise_floor
         if noise_floor is None:
             print("⏹️ Listening stopped.")
             return None
@@ -216,11 +226,13 @@ def record_audio(
         start_threshold = max(noise_floor * start_threshold_multiplier, min_start_threshold)
         end_threshold = max(noise_floor * end_threshold_multiplier, min_end_threshold)
 
-        print(
-            f"✅ Calibrated noise floor: {noise_floor:.4f} "
-            f"| start: {start_threshold:.4f} | stop: {end_threshold:.4f}"
-        )
+        if calibrating:
+            print(
+                f"✅ Calibrated noise floor: {noise_floor:.4f} "
+                f"| start: {start_threshold:.4f} | stop: {end_threshold:.4f}"
+            )
 
+        samples_read = 0
         while True:
             if _stop_requested(stop_event):
                 print("⏹️ Listening stopped.")
@@ -232,7 +244,9 @@ def record_audio(
 
             frame = frame.copy()
             volume = _rms(frame)
-            now = time.monotonic()
+            # Queued frames may arrive in bursts. Measure captured audio time.
+            samples_read += len(frame)
+            now = samples_read / stream_sample_rate if capture else time.monotonic()
 
             if not speech_started:
                 pre_roll.append(frame)
@@ -244,7 +258,6 @@ def record_audio(
                     speech_start_time = now
                     last_speech_time = now
                     recorded_frames.extend(list(pre_roll))
-                    recorded_frames.append(frame)
                     print("🗣️ Speech detected. Recording...")
 
                 continue
@@ -327,14 +340,42 @@ class MicrophoneRecorder:
         self.min_start_threshold = float(min_start_threshold)
         self.min_end_threshold = float(min_end_threshold)
         self._stop_event = threading.Event()
+        self._capture = None
+
+    @contextmanager
+    def session(self):
+        """Own one stream for the duration of the listening loop."""
+        if self._stop_event.is_set():
+            yield
+            return
+        rate = _supported_input_sample_rate(
+            self.input_device, requested_rate=self.sample_rate, channels=self.channels
+        )
+        capture = ContinuousCapture(
+            sd.InputStream, self._stop_event, device=self.input_device, rate=rate,
+            channels=self.channels, frame_size=max(1, int(rate * self.frame_ms / 1000)),
+        )
+        self._capture = capture
+        try:
+            yield
+        finally:
+            self._capture = None
+            capture.close()
 
     @property
     def stop_requested(self) -> bool:
         return self._stop_event.is_set()
 
     def record(self) -> str | None:
+        try:
+            return self._record()
+        except CaptureStopped:
+            return None
+
+    def _record(self):
         return record_audio(
             self.output_file,
+            capture=self._capture,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,
@@ -358,6 +399,9 @@ class MicrophoneRecorder:
 
     def request_stop(self) -> None:
         self._stop_event.set()
+        capture = self._capture
+        if capture is not None:
+            capture.close()
 
     def reset(self) -> None:
         self._stop_event.clear()
