@@ -51,6 +51,32 @@ class ConversationServiceTests(unittest.TestCase):
         defaults.update(overrides)
         return ConversationService(**defaults), calls
 
+    def test_mute_during_generation_blocks_typed_playback_and_events(self):
+        muted = threading.Event()
+        events = {}
+        service, calls = self.make_service(
+            responder=lambda text: muted.set() or "still visible",
+            speech_enabled=lambda: not muted.is_set(),
+            on_event=lambda name, data: events.update({name: data}),
+        )
+        result = service.process_text("hello")
+        self.assertEqual(result.reply, "still visible")
+        self.assertFalse(result.spoken)
+        self.assertFalse(events["chat.reply_ready"]["will_speak"])
+        self.assertFalse(events["chat.completed"]["spoken"])
+        self.assertEqual(calls["spoken"], [])
+
+    def test_live_mute_covers_voice_and_text(self):
+        enabled = threading.Event()
+        service, calls = self.make_service(speech_enabled=enabled.is_set)
+        self.assertFalse(service.process_voice_once().spoken)
+        self.assertFalse(service.process_text("muted").spoken)
+        enabled.set()
+        self.assertFalse(service.process_text("explicit mute", speak=False).spoken)
+        self.assertTrue(service.process_voice_once().spoken)
+        self.assertTrue(service.process_text("unmuted").spoken)
+        self.assertEqual(len(calls["spoken"]), 2)
+
     def test_process_text_returns_completed_result_and_speaks(self):
         service, calls = self.make_service()
 

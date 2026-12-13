@@ -86,6 +86,8 @@ requested rate.
 
 ## TTS
 
+**Speak replies** in Chat controls both typed and microphone replies. Akira stores it as `tts.speak_replies` (default `true`) across desktop restarts. Switching it off while Akira is thinking prevents playback. Audio already playing can finish.
+
 The `tts` section controls pyttsx3 voice index, speaking rate, and volume. The
 selected output device is applied at service creation.
 

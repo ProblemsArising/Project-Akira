@@ -151,6 +151,7 @@ class ConversationService:
         stop_recorder: RecorderControl | None = None,
         reset_recorder: RecorderControl | None = None,
         capture_session=nullcontext,
+        speech_enabled: Callable[[], bool] | None = None,
         on_listening_changed: ListeningStateCallback | None = None,
         on_event: ConversationEventCallback | None = None,
         load_conversation_context: ConversationContextLoader | None = None,
@@ -160,6 +161,7 @@ class ConversationService:
         self._transcriber = transcriber
         self._responder = responder
         self._speaker = speaker
+        self._speech_enabled = speech_enabled
         self._on_user_text = on_user_text
         self._on_reply = on_reply
         self._on_result = on_result
@@ -530,6 +532,8 @@ class ConversationService:
             return None
 
         with self._turn_lock:
+            if self._speech_enabled is not None:
+                speak = speak and self._speech_enabled()
             self._emit_event(
                 "chat.started",
                 {
@@ -559,6 +563,10 @@ class ConversationService:
                 if self._on_reply is not None:
                     self._on_reply(reply)
 
+                # A mute during generation takes effect before TTS and RVC.
+                # Unmuting never overrides a silent request already in progress.
+                if self._speech_enabled is not None:
+                    speak = speak and self._speech_enabled()
                 self._emit_event(
                     "chat.reply_ready",
                     {
