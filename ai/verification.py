@@ -31,7 +31,7 @@ class Cancellation:
 
 
 class Verification:
-    idle = 3.0
+    idle = 6.0
     cooldown = 15.0
     ttl = 30.0
 
@@ -40,9 +40,11 @@ class Verification:
         self.generation = 0
         self.pending = self.active = self.timer = None
         self.foreground = 0
+        self.pause_until = 0.0
         self.last_start = float("-inf")
         self.state = "unavailable"
         self.completed = 0
+        self.last_error = None
         self.reason = "Send a message to a local chat model first."
 
     def invalidate(self):
@@ -59,6 +61,9 @@ class Verification:
     @contextmanager
     def priority(self):
         with self.lock:
+            if self.active and not self.active.stopped.is_set():
+                # Single-slot servers may keep generating after socket shutdown.
+                self.pause_until = monotonic() + 90
             self.foreground += 1
             self.invalidate()
         try:
@@ -70,6 +75,9 @@ class Verification:
 
     def available(self, ready):
         with self.lock:
+            if ready and self.last_error:
+                self.state, self.reason = "unavailable", self.last_error
+                return
             if not self.active and not self.pending:
                 self.state = "ready" if ready else "unavailable"
                 self.reason = ("Waiting for a candidate." if ready else
@@ -78,6 +86,9 @@ class Verification:
     def schedule(self, check, apply):
         with self.lock:
             if not get_settings().memory.live_verification or self.pending or self.active:
+                return
+            if monotonic() < self.pause_until:
+                self.reason = "Checks paused after an interruption. Rule-based memory is active."
                 return
             self.pending = (monotonic(), check, apply)
             self.reason = "Waiting for idle time."
@@ -117,14 +128,15 @@ class Verification:
             if self.current(generation) and not token.stopped.is_set():
                 reason = apply(result, lambda: self.current(generation))
                 state = "ready"
-        except Exception:
-            # A failed optional check must never affect a turn or log private text.
-            pass
+        except Exception as error:
+            from .local_verifier import diagnostic
+            reason = diagnostic(error) + " Using rule-based memory."
         finally:
             with self.lock:
                 self.active = None
                 if generation == self.generation:
                     self.state, self.reason = state, reason
+                    self.last_error = reason if state == "unavailable" else None
                     self.completed += 1
 
     def status(self):

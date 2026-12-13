@@ -930,7 +930,10 @@ def _conversation_candidates(user_text: str, assistant_text: str):
                 continue
             if re.search(r"\b(?:if|maybe|perhaps|probably|might|would|could|today|currently)\b", text, re.I):
                 continue
-            if speaker == "user" and re.match(
+            if (speaker == "user" and re.fullmatch(r"i adore [\w' -]+", text, re.I)
+                    and "?" not in user_text and not policy.PRIVATE.search(user_text)):
+                yield text, MemoryCategory.USER_PREFERENCE, "user conversation"
+            elif speaker == "user" and re.match(
                 r"^we (?:built|finished|played|completed|watched|visited) .+ together$", text, re.I
             ):
                 yield text, MemoryCategory.SHARED_EVENT, "user conversation"

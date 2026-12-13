@@ -63,7 +63,7 @@ def quality(endpoint=None):
     metrics = []
     for enabled in (False, True):
         counts = dict(enabled=enabled, calls=0, useful=0, missed=0, missed_opinions=0,
-                      false_saves=0, wrong_category=0, attribution_errors=0, duplicates=0, failures=0)
+                      false_saves=0, wrong_category=0, attribution_errors=0, duplicates=0, failures=0, failure_reasons={})
         for user, reply, category in CASES:
             def verify(server, text, answer, token):
                 counts["calls"] += 1
@@ -78,7 +78,10 @@ def quality(endpoint=None):
                     memory.remember_turn(user, reply, endpoint=endpoint or Endpoint("127.0.0.1", 1, "fake"))
                     if worker.pending:
                         worker._run(worker.generation)
-                        counts["failures"] += int(worker.state == "unavailable")
+                        if worker.state == "unavailable":
+                            counts["failures"] += 1
+                            reasons = counts["failure_reasons"]
+                            reasons[worker.reason] = reasons.get(worker.reason, 0) + 1
                 facts = memory.load_memory()["facts"]
                 counts["duplicates"] += max(0, len(facts) - 1)
                 if category is None:
@@ -192,7 +195,7 @@ def latency(endpoint, rounds, voice):
                 # idle dispatch. Both arms wait for the same intervals.
                 with worker.priority():
                     memory.remember_turn(f"I adore tea blend number {i}.", "Sounds good.", endpoint=endpoint)
-                time.sleep((.15, 3.1, 5.5)[i % 3])
+                time.sleep((.15, 3.1, 5.5, worker.idle + 2.5, worker.idle + .1)[i % 5])
                 start = time.perf_counter()
                 with worker.priority():
                     samples.append(first_token(endpoint, start))
@@ -209,6 +212,8 @@ def latency(endpoint, rounds, voice):
                             raise RuntimeError("Voice engine did not report first word.")
                         speech.append(marks[0])
         report.update(first_token=summary(samples), first_word=summary(speech),
+                      worst_token_ms=round(max(samples), 2),
+                      worst_word_ms=round(max(speech), 2) if speech else None,
                       calls_per_turn=report["calls"] / rounds)
         results.append(report)
     return results
@@ -218,12 +223,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Use a running loopback chat model")
     parser.add_argument("--voice", action="store_true", help="Play synthetic speech with pyttsx3")
+    parser.add_argument("--quality-only", action="store_true", help="Skip latency and voice tests")
     parser.add_argument("--rounds", default=20, type=int)
     parser.add_argument("--port", type=int)
     parser.add_argument("--model")
     args = parser.parse_args()
-    if args.rounds < 1 or (args.voice and not args.live):
-        parser.error("Use positive rounds and --live for voice")
+    if args.rounds < 1 or (args.voice and (not args.live or args.quality_only)):
+        parser.error("Use positive rounds and --live without --quality-only for voice")
     endpoint = None
     report = dict(mode="fixture", cpu=platform.processor() or platform.machine(), os=platform.system())
     if args.live:
@@ -242,6 +248,7 @@ def main():
         if endpoint is None:
             parser.error("Choose a running loopback model with --port and --model.")
         report.update(mode="live", model=endpoint.model, port=endpoint.port)
+    if endpoint and not args.quality_only:
         report["latency"] = latency(endpoint, args.rounds, args.voice)
         off, on = report["latency"]
         report["percent_change"] = {

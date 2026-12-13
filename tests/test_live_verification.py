@@ -41,6 +41,18 @@ class VerificationTests(unittest.TestCase):
                 self.assertIsNone(v.pending)
             self.assertIsNone(v.active)
 
+    def test_interrupted_check_backs_off(self):
+        from ai.verification import Cancellation
+        worker = Verification()
+        worker.active = Cancellation()
+        with patch("ai.verification.Timer"), patch("ai.verification.get_settings"):
+            with worker.priority():
+                self.assertTrue(worker.active.stopped.is_set())
+            worker.active = None
+            worker.schedule(None, None)
+            self.assertIsNone(worker.pending)
+            self.assertIn("paused", worker.reason)
+
     def test_disabled_expired_or_switched_drops_job(self):
         from unittest.mock import Mock
         v = Verification()
@@ -96,13 +108,23 @@ class LocalRequestTests(unittest.TestCase):
             self.assertIsNone(check_local(endpoint, "a", "b", Cancellation()))
             payload = json.loads(conn.request.call_args.args[2])
             self.assertEqual(len(payload["messages"]), 2)
-            self.assertEqual(payload["max_tokens"], 128)
+            self.assertEqual(payload["max_tokens"], 24)
             self.assertEqual(payload["model"], "loaded")
             self.assertEqual(conn.request.call_args.args[:2], ("POST", "/v1/chat/completions"))
+            self.assertFalse(payload["chat_template_kwargs"]["enable_thinking"])
+            self.assertEqual(payload["response_format"]["type"], "json_schema")
+            def answer(content):
+                response.read.return_value = json.dumps(
+                    {"choices": [{"message": {"content": json.dumps(content)}}]}).encode()
+                return check_local(endpoint, "I adore tea.", "Nice.", Cancellation())
+            result = answer({"pick": "P1"})
+            self.assertEqual((result.speaker, result.evidence), ("user", "I adore tea."))
+            with self.assertRaises(KeyError):
+                answer({"pick": "A1"})
             response.status = 302
             with self.assertRaises(ValueError):
                 check_local(endpoint, "a", "b", Cancellation())
-            self.assertEqual(conn.request.call_count, 2)
+            self.assertEqual(conn.request.call_count, 4)
 
 
 class PolicyTests(unittest.TestCase):
@@ -246,3 +268,18 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(memory.load_memory(), before)
             self.assertEqual(self.service.status()["state"], "unavailable")
             self.assertIsNone(self.service.pending)
+
+    def test_adore_survives_failure_and_interruption(self):
+        user = "I adore strawberry lemonade."
+        memory.remember_turn(user, "Nice!", endpoint=self.endpoint)
+        with patch.object(memory, "check_local", side_effect=TimeoutError("private text")):
+            self.service._run(self.service.generation)
+        self.service.available(True)
+        self.assertIn("timed out", self.service.reason)
+        self.assertNotIn("private", self.service.reason)
+        memory.remember_turn(user, "Another reply!", endpoint=self.endpoint)
+        self.service.invalidate()
+        facts = memory.load_memory()["facts"]
+        self.assertEqual(len(facts), 1)
+        self.assertEqual((facts[0]["category"], facts[0]["status"]), ("user_preference", "review"))
+        self.assertIn("strawberry lemonade", facts[0]["text"])
