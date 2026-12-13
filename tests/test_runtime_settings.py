@@ -280,6 +280,11 @@ class RuntimeSettingsTests(unittest.TestCase):
             service = ConversationService.from_default_components(history_store=None)
 
         self.assertIs(service._speaker, speaker)
+        listener = mock.Mock()
+        service.add_event_listener(listener)
+        recorder.on_partial("unfinished thought")
+        listener.assert_called_once_with("voice.transcription.partial", {"text": "unfinished thought"})
+        speaker.assert_not_called()
         kwargs = recorder_type.call_args.kwargs
         expected_recording_file = (
             Path(__file__).resolve().parents[1] / "configured.wav"

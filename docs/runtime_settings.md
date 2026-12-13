@@ -47,6 +47,8 @@ With an empty `personality.prompt`, Akira uses `personality.preset` (initially `
 
 ## Whisper
 
+**Live transcript preview** (`stt.partial_transcription`) defaults to on. Disable it in Speech recognition to avoid extra Whisper work on slower machines. See [listening controls](listening_controls.md#live-transcript-preview).
+
 ```json
 {
   "stt": {
@@ -54,7 +56,8 @@ With an empty `personality.prompt`, Akira uses `personality.preset` (initially `
     "device": "cuda",
     "compute_type": "float16",
     "language": null,
-    "beam_size": 5
+    "beam_size": 5,
+    "partial_transcription": true
   }
 }
 ```

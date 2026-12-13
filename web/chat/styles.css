@@ -171,7 +171,7 @@ button {
   min-height: calc(100vh - 142px);
   width: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto auto auto;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-large);
@@ -701,4 +701,13 @@ textarea::placeholder {
   .topnav a {
     padding: 7px 9px;
   }
+}
+
+.partial-transcript {
+  margin: 0 1rem .5rem;
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
 }

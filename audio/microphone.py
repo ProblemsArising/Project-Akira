@@ -12,6 +12,7 @@ import scipy.io.wavfile as wav
 import sounddevice as sd
 
 from audio.capture import CaptureStopped, ContinuousCapture
+from audio.partial import PartialTranscripts
 
 SAMPLE_RATE = 16000
 AUDIO_FILE = "input.wav"
@@ -157,6 +158,7 @@ def record_audio(
     output_file: str = AUDIO_FILE,
     *,
     capture: ContinuousCapture | None = None,
+    previews: PartialTranscripts | None = None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -270,6 +272,8 @@ def record_audio(
             # These values are guaranteed to be populated once speech starts.
             recording_duration = now - speech_start_time
             silence_duration = now - last_speech_time
+            if previews and recording_duration < max_record_seconds:
+                previews.update(recorded_frames, stream_sample_rate, recording_duration, silence_duration)
 
             if (
                 recording_duration >= min_record_seconds
@@ -341,6 +345,8 @@ class MicrophoneRecorder:
         self.min_end_threshold = float(min_end_threshold)
         self._stop_event = threading.Event()
         self._capture = None
+        self.on_partial = None
+        self._previews = None
 
     @contextmanager
     def session(self):
@@ -357,9 +363,14 @@ class MicrophoneRecorder:
         )
         self._capture = capture
         try:
+            if self.on_partial:
+                self._previews = PartialTranscripts(self.on_partial, self._stop_event)
             yield
         finally:
             self._capture = None
+            if self._previews:
+                self._previews.close()
+                self._previews = None
             capture.close()
 
     @property
@@ -371,11 +382,15 @@ class MicrophoneRecorder:
             return self._record()
         except CaptureStopped:
             return None
+        finally:
+            if self._previews:
+                self._previews.reset()
 
     def _record(self):
         return record_audio(
             self.output_file,
             capture=self._capture,
+            previews=self._previews,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

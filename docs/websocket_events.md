@@ -62,6 +62,7 @@ All actual application actions remain normal HTTP requests.
 | `voice.recording.started` | VAD began waiting/recording |
 | `voice.recording.completed` | A WAV file was captured |
 | `voice.recording.cancelled` | Recording stopped without usable audio |
+| `voice.transcription.partial` | Temporary `text` while recording. Replace the previous preview and discard on stop or recording completion. |
 | `voice.transcription.started` | Whisper transcription began |
 | `voice.transcription.completed` | Whisper returned text |
 | `voice.transcription.empty` | Whisper returned no usable text |

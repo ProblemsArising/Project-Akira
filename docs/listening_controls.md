@@ -77,3 +77,18 @@ An in-progress transcription can finish, but its result is discarded if you
 stopped listening. Wait for processing to finish before restarting. A reply
 already generating or playing can still finish. Calling `process_voice_once()`
 directly still runs a single synchronous turn.
+
+## Live transcript preview
+
+With **Settings → Speech recognition → Live transcript preview** enabled,
+speak continuously for several seconds. Chat shows a temporary “Hearing…”
+line above the composer. It can change as you speak and clears when recording
+ends. Only the final transcript goes to the conversation, history and memory.
+Connected local WebSocket clients can receive preview text during recording.
+
+The first preview starts after about 1.5 seconds of speech. Whisper uses the
+latest eight seconds of audio and starts at most one preview every two seconds.
+Short turns or a cold model may finish without a preview. The final pass uses
+the whole recording and your normal beam size. A running preview can delay
+that pass on slower hardware. Turn previews off to skip this extra work.
+Restart Akira after changing the setting if the service is already loaded.
