@@ -13,6 +13,8 @@ real application starts.
 
 from __future__ import annotations
 
+from ai.verification import verifier
+
 import importlib
 import threading
 from dataclasses import dataclass
@@ -497,6 +499,7 @@ class ConversationService:
 
         return self._stop_event.is_set()
 
+    @verifier.priority()
     def process_text(
         self,
         text: str,
@@ -646,6 +649,7 @@ class ConversationService:
             self._emit_event("voice.recording.cancelled", {})
             return None
 
+        verifier.invalidate()
         normalized_audio_file = str(Path(audio_file))
         self._emit_event(
             "voice.recording.completed",
@@ -656,7 +660,8 @@ class ConversationService:
             {"audio_file": normalized_audio_file},
         )
 
-        text = self._transcriber(audio_file)
+        with verifier.priority():
+            text = self._transcriber(audio_file)
         if not text or not text.strip():
             self._emit_event(
                 "voice.transcription.empty",

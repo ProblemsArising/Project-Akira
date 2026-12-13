@@ -100,6 +100,7 @@ The default SQLite file is `data/memories.db`. The following defaults apply to t
 
 | Setting under `memory` | Default | Purpose |
 | --- | --- | --- |
+| `live_verification` | `true` | [Check selected replies locally](live_verification.md) after idle time. Toggle in Memory & Opinions. |
 | `max_turns` | 300 | Stored conversation snippets |
 | `max_facts` | 200 | Retention limit for non-opinion records |
 | `max_context_chars` | 2500 | Character budget for the retrieved block, including headings |

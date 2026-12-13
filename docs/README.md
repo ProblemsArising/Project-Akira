@@ -1,6 +1,6 @@
 # Project Akira documentation
 
-Start with the [installation and setup guide](../README.md#download-and-install). These guides describe v0.7.0. Historical release notes describe their respective versions.
+Start with the [installation and setup guide](../README.md#download-and-install). These guides cover the source branch. Live model verification requires the v0.7.1 development code. Historical release notes describe their respective versions.
 
 For browser testing, run `python server.py` and open `http://127.0.0.1:8000`. The desktop app starts its own server on a free port. Paths beginning with `data/` refer to a source checkout unless otherwise indicated. Installed builds normally use `%LOCALAPPDATA%\Project Akira\Data`.
 
@@ -8,6 +8,7 @@ For browser testing, run `python server.py` and open `http://127.0.0.1:8000`. Th
 
 - [Chat page](chat_page.md)
 - [Memory, opinions and prompt preview](memory.md)
+- [Live model verification and performance checks](live_verification.md)
 - [Personality editor](personality_editor.md)
 - [Conversation history page](conversation_history_page.md)
 - [SQLite chat history](chat_history.md)

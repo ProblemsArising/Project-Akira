@@ -238,6 +238,8 @@ def record_audio(
                 pre_roll.append(frame)
 
                 if volume >= start_threshold:
+                    from ai.verification import verifier
+                    verifier.invalidate()
                     speech_started = True
                     speech_start_time = now
                     last_speech_time = now
