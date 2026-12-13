@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ai.verification import verifier
 
+from contextlib import nullcontext
 import importlib
 import threading
 from dataclasses import dataclass
@@ -148,6 +149,7 @@ class ConversationService:
         on_history_error: HistoryErrorCallback | None = None,
         stop_recorder: RecorderControl | None = None,
         reset_recorder: RecorderControl | None = None,
+        capture_session=nullcontext,
         on_listening_changed: ListeningStateCallback | None = None,
         on_event: ConversationEventCallback | None = None,
         load_conversation_context: ConversationContextLoader | None = None,
@@ -165,6 +167,7 @@ class ConversationService:
         self._on_history_error = on_history_error
         self._stop_recorder = stop_recorder
         self._reset_recorder = reset_recorder
+        self._capture_session = capture_session
         self._on_listening_changed = on_listening_changed
         self._load_conversation_context = load_conversation_context
         self._reset_conversation_context = reset_conversation_context
@@ -266,6 +269,7 @@ class ConversationService:
             speaker=speaker,
             stop_recorder=microphone.request_stop,
             reset_recorder=microphone.reset,
+            capture_session=microphone.session,
             load_conversation_context=load_short_term_context,
             reset_conversation_context=reset_short_term_context,
             **kwargs,
@@ -730,8 +734,9 @@ class ConversationService:
 
     def _run_claimed_voice_loop(self) -> None:
         try:
-            while not self._stop_event.is_set():
-                self.process_voice_once()
+            with self._capture_session():
+                while not self._stop_event.is_set():
+                    self.process_voice_once()
         finally:
             self._finish_listening()
 
