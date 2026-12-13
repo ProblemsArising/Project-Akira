@@ -46,3 +46,19 @@ For a different running server, append `--port 1234 --model "loaded-model-id"` b
 Compare the warmed disabled and enabled runs on the same model and settings. The test alternates quick follow-ups, interruptions and idle gaps. Quality checks force dispatch separately. Check for zero disabled calls, nonzero enabled calls, failures, missed opinions and incorrect categories. Inspect individual suggestions manually for meaning. The first-token metric uses visible streamed text. First speech uses the pyttsx3 first-word callback after a short streamed reply. Also try rapid microphone turns with your usual voice and RVC because this test excludes microphone capture and voice conversion.
 
 Record the CPU, GPU, model, context size and backend alongside the JSON. CPU and RAM are system-wide. VRAM is summed across visible NVIDIA GPUs when nvidia-smi is available. Repeat under your normal memory load. Target at most 5% p95 overhead for both metrics under `percent_change`, with one model loaded. Check worst_token_ms and worst_word_ms as well. A single slow interruption can fall outside p95. Repeat noisy runs. Measurements on the i5-7500 and single 8 GB RTX 5060 Ti remain pending.
+
+## Windows desktop results
+
+At commit `5932a2c`, a Windows desktop with an i9-14900K, RTX 5070 and RTX 3070 Ti ran `Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M` on port 8080. The live benchmark used 20 rounds per setting with system speech.
+
+| Metric | Off | On |
+| --- | ---: | ---: |
+| First visible token, p95 | 374.38 ms | 371.32 ms |
+| First spoken word, p95 | 412.58 ms | 409.33 ms |
+| Slowest token / word | 375.56 / 432.81 ms | 371.73 / 434.28 ms |
+| Verification calls during latency test | 0 | 4 |
+| System CPU average | 2.3% | 2.7% |
+| System peak RAM | 25,408 MiB | 25,489 MiB |
+| Combined peak VRAM | 11,089 MiB | 11,075 MiB |
+
+Both p95 changes met the 5% target in this run. The small differences do not establish a speedup. In the separate quality test, rules found 2 of 5 expected items. With verification, five checks yielded all 5 expected items with zero failures, false saves, incorrect categories, attribution errors or duplicates. These measurements cover this model and desktop configuration only.
