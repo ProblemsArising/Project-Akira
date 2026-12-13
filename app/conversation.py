@@ -14,6 +14,7 @@ real application starts.
 from __future__ import annotations
 
 from ai.verification import verifier
+from app.voice_pipeline import VoicePipeline
 
 from contextlib import nullcontext
 import importlib
@@ -181,6 +182,7 @@ class ConversationService:
         self._running = False
         self._listening_active = False
         self._listener_thread: threading.Thread | None = None
+        self._pipeline: VoicePipeline | None = None
 
     @staticmethod
     def _add_default_history(kwargs: dict[str, object]) -> None:
@@ -647,6 +649,10 @@ class ConversationService:
         input. This mirrors the old loop's ``continue`` behavior.
         """
 
+        audio = self._record_voice()
+        return self._process_recording(audio) if audio else None
+
+    def _record_voice(self) -> str | None:
         self._emit_event("voice.recording.started", {})
         audio_file = self._recorder()
         if not audio_file:
@@ -654,6 +660,11 @@ class ConversationService:
             return None
 
         verifier.invalidate()
+        return audio_file
+
+    def _process_recording(
+        self, audio_file: str, *, listening: bool = False
+    ) -> ConversationResult | None:
         normalized_audio_file = str(Path(audio_file))
         self._emit_event(
             "voice.recording.completed",
@@ -664,8 +675,14 @@ class ConversationService:
             {"audio_file": normalized_audio_file},
         )
 
+        if listening and self._stop_event.is_set():
+            self._emit_event("voice.transcription.cancelled", {"audio_file": normalized_audio_file})
+            return None
         with verifier.priority():
             text = self._transcriber(audio_file)
+        if listening and self._stop_event.is_set():
+            self._emit_event("voice.transcription.cancelled", {"audio_file": normalized_audio_file})
+            return None
         if not text or not text.strip():
             self._emit_event(
                 "voice.transcription.empty",
@@ -729,14 +746,19 @@ class ConversationService:
             self._running = False
             self._listening_active = False
             self._listener_thread = None
+            self._pipeline = None
         if should_notify:
             self._notify_listening_changed(False)
 
     def _run_claimed_voice_loop(self) -> None:
         try:
-            with self._capture_session():
-                while not self._stop_event.is_set():
-                    self.process_voice_once()
+            pipeline = VoicePipeline(self._capture_session, self._record_voice, self._stop_event)
+            with self._state_lock:
+                self._pipeline = pipeline
+            pipeline.run(
+                lambda audio: self._process_recording(audio, listening=True),
+                self.request_stop,
+            )
         finally:
             self._finish_listening()
 
@@ -787,6 +809,8 @@ class ConversationService:
             was_listening = self._listening_active
             self._listening_active = False
             thread = self._listener_thread
+            if self._pipeline and self._pipeline.on_capture_thread():
+                thread = None  # The processing thread waits for this capture worker.
 
         self._stop_event.set()
         if was_listening:
@@ -812,6 +836,8 @@ class ConversationService:
 
         with self._state_lock:
             thread = self._listener_thread
+            if self._pipeline and self._pipeline.on_capture_thread():
+                thread = None  # The processing thread waits for this capture worker.
 
         if (
             thread is not None

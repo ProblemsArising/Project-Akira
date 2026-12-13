@@ -63,3 +63,17 @@ Commands:
 - `quit` — stop listening and exit
 
 The Chat page uses `POST /api/listening/start` and `POST /api/listening/stop`. The terminal controller operates its own service. Avoid opening the microphone in both processes at once.
+
+## How voice turns are processed
+
+A dedicated capture worker owns the microphone session and detects each
+utterance. It hands the completed recording to the conversation loop for
+transcription, reply generation and playback. The worker waits for that turn
+to finish before reusing the recording file. This prevents overwrites and
+keeps transcripts and replies in order.
+
+Stop Listening releases the microphone even if transcription is still running.
+An in-progress transcription can finish, but its result is discarded if you
+stopped listening. Wait for processing to finish before restarting. A reply
+already generating or playing can still finish. Calling `process_voice_once()`
+directly still runs a single synchronous turn.

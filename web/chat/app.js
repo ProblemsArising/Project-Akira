@@ -323,6 +323,7 @@
         break;
 
       case "voice.recording.cancelled":
+      case "voice.transcription.cancelled":
       case "voice.transcription.empty":
         setActivity(state.listening ? "Listening" : "Ready");
         break;

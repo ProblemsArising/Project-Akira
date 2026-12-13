@@ -65,6 +65,7 @@ All actual application actions remain normal HTTP requests.
 | `voice.transcription.started` | Whisper transcription began |
 | `voice.transcription.completed` | Whisper returned text |
 | `voice.transcription.empty` | Whisper returned no usable text |
+| `voice.transcription.cancelled` | Listening stopped before the transcript could be submitted |
 | `chat.started` | A voice or typed turn entered the LLM pipeline |
 | `chat.reply_ready` | Visible LLM text is ready, before optional TTS finishes |
 | `chat.completed` | TTS/history processing finished for the turn |

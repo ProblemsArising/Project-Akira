@@ -393,6 +393,7 @@ function handleEvent(event) {
       restoreIdle();
       break;
     case "voice.recording.cancelled":
+    case "voice.transcription.cancelled":
     case "voice.transcription.empty":
       restoreIdle();
       break;
