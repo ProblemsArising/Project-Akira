@@ -17,7 +17,7 @@ APP_OUTPUT_DIR = ROOT / "dist" / "ProjectAkira"
 APP_EXECUTABLE = APP_OUTPUT_DIR / "ProjectAkira.exe"
 INSTALLER_SCRIPT = ROOT / "installer" / "ProjectAkira.iss"
 INSTALLER_OUTPUT_DIR = ROOT / "dist" / "installer"
-DEFAULT_VERSION = os.environ.get("AKIRA_VERSION", "0.3.0-dev")
+DEFAULT_VERSION = os.environ.get("AKIRA_VERSION", "0.7.1")
 
 
 def build_parser() -> argparse.ArgumentParser:

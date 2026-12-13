@@ -1,6 +1,6 @@
 # Live model verification
 
-The v0.7.1 source branch enables **Memory & Opinions → Live model verification** for new and upgraded configurations. Turning it off cancels queued checks and discards late results. The choice persists across restarts. Rule-based memory, manual saves and existing entries remain available.
+Project Akira v0.7.1 enables **Memory & Opinions → Live model verification** for new and upgraded configurations. Turning it off cancels queued checks and discards late results. The choice persists across restarts. Rule-based memory, manual saves and existing entries remain available.
 
 After a successful local chat, Akira can ask the same model to identify a preference, opinion, personal fact or shared activity. A quote can establish what someone said. It cannot establish that an event happened.
 

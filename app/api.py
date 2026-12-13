@@ -1079,7 +1079,7 @@ def create_app(
 
     application = FastAPI(
         title="Project Akira API",
-        version="0.7.0",
+        version="0.7.1",
         description=(
             "Local HTTP and WebSocket backend for Project Akira's chat, "
             "listening controls, settings, history, memory, opinions, prompt preview, "

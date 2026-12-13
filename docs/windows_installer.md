@@ -13,7 +13,7 @@ a normal Windows uninstaller, and can launch Project Akira when setup finishes.
 
 ## Install the compiler
 
-Install Inno Setup 7 for the v0.7.0 build.
+Install Inno Setup 7 for the v0.7.1 build.
 
 ```powershell
 winget install --id JRSoftware.InnoSetup.7 -e -s winget -i
@@ -28,7 +28,7 @@ From the repository root and the normal Python 3.10 virtual environment, install
 ```powershell
 python -m pip install pip==24.0
 python -m pip install -r requirements-build.txt
-python build_installer.py --version 0.7.0
+python build_installer.py --version 0.7.1
 ```
 
 The script:
@@ -39,7 +39,7 @@ The script:
 4. Produces a single distributable installer:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.7.0.exe
+dist\installer\ProjectAkira-Setup-0.7.1.exe
 ```
 
 The build remains unsigned until a Windows code-signing certificate is added.
@@ -50,29 +50,29 @@ Windows SmartScreen or antivirus reputation warnings are therefore possible.
 Reuse a PyInstaller build that was already manually tested:
 
 ```powershell
-python build_installer.py --version 0.7.0 --skip-app-build
+python build_installer.py --version 0.7.1 --skip-app-build
 ```
 
 Create a diagnostic installer containing the console build:
 
 ```powershell
-python build_installer.py --version 0.7.0 --console
+python build_installer.py --version 0.7.1 --console
 ```
 
 Point to a nonstandard compiler location:
 
 ```powershell
-python build_installer.py --version 0.7.0 --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
+python build_installer.py --version 0.7.1 --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
 ```
 
 `INNO_SETUP_COMPILER` may also contain the full path to `ISCC.exe`.
 
 ## Verify a download
 
-Download both files from the [v0.7.0 release](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.7.0). In the download folder, compare the installer against the checksum file and the digest printed in the release notes.
+Download both files from the [v0.7.1 release](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.7.1). In the download folder, compare the installer against the checksum file and the digest printed in the release notes.
 
 ```powershell
-$file = "ProjectAkira-Setup-0.7.0.exe"
+$file = "ProjectAkira-Setup-0.7.1.exe"
 $actual = (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
 if ($actual -ne $expected) { throw "Checksum mismatch. Do not install." }
@@ -86,7 +86,7 @@ From the repository root, verify the version and commit in `BUILD_INFO.json` bef
 ```powershell
 Get-Content .\dist\ProjectAkira\BUILD_INFO.json
 git rev-parse --short HEAD
-$file = Get-Item .\dist\installer\ProjectAkira-Setup-0.7.0.exe -ErrorAction Stop
+$file = Get-Item .\dist\installer\ProjectAkira-Setup-0.7.1.exe -ErrorAction Stop
 $hash = (Get-FileHash $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
 "$hash  $($file.Name)" | Set-Content "$($file.FullName).sha256" -Encoding ASCII
 ```
@@ -120,7 +120,7 @@ when a complete reset is desired.
 Inno Setup also supports unattended installation:
 
 ```powershell
-.\ProjectAkira-Setup-0.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+.\ProjectAkira-Setup-0.7.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 The application is not automatically launched after a silent install.

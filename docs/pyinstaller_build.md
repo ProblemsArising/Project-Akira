@@ -17,7 +17,7 @@ python -m pip install -r requirements-build.txt
 ## Build
 
 ```powershell
-python build_windows.py --version 0.7.0
+python build_windows.py --version 0.7.1
 ```
 
 The script runs the full unit-test suite first and then creates:
@@ -34,7 +34,7 @@ Do not move only the EXE. The complete `ProjectAkira` folder is the application.
 For a diagnostic build with a visible console:
 
 ```powershell
-python build_windows.py --version 0.7.0 --console
+python build_windows.py --version 0.7.1 --console
 ```
 
 ## Test the frozen build
