@@ -57,6 +57,7 @@
     "stt.compute_type": { label: "Compute type", options: ["float16", "int8_float16", "int8", "float32", "auto", "default"] },
     "stt.language": { label: "Language", description: "Example: en. Leave empty for automatic detection.", nullable: true },
     "stt.beam_size": { label: "Beam size", min: 1, max: 50, step: 1, advanced: true },
+    "stt.partial_transcription": { label: "Live transcript preview", description: "Preview speech in Chat while recording. Disable to reduce Whisper processing." },
 
     "audio.input_device": { label: "Input device", description: "Leave empty for the Windows default. Friendly selectors arrive later.", nullable: true, numericNullable: true, advanced: true },
     "audio.output_device": { label: "Output device", description: "Leave empty for the Windows default.", nullable: true, numericNullable: true, advanced: true },

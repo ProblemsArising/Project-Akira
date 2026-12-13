@@ -276,6 +276,10 @@ class ConversationService:
             reset_conversation_context=reset_short_term_context,
             **kwargs,
         )
+        if settings.stt.partial_transcription:
+            microphone.on_partial = lambda text: service._emit_event(
+                "voice.transcription.partial", {"text": text}
+            )
         service._bind_speaker_events(speaker)
         return service
 

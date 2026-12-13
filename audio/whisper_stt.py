@@ -96,7 +96,21 @@ class WhisperTranscriber:
             )
             return self._model
 
+    def preview(self, samples) -> str:
+        """Use the same model as the final pass with a cheaper decoding beam."""
+        with self._lock:
+            options = dict(beam_size=1, temperature=0.0, condition_on_previous_text=False)
+            if self.stt_settings.language:
+                options["language"] = self.stt_settings.language
+            segments, _ = self._load_model().transcribe(samples, **options)
+            return " ".join(segment.text.strip() for segment in segments).strip()
+
     def transcribe(self, audio_file: str = AUDIO_FILE) -> str:
+        # Faster-Whisper performs inference while iterating the generator.
+        with self._lock:
+            return self._final(audio_file)
+
+    def _final(self, audio_file: str) -> str:
         model = self._load_model()
         options: dict[str, Any] = {
             "beam_size": max(1, int(self.stt_settings.beam_size)),
@@ -116,7 +130,8 @@ _DEFAULT_LOCK = threading.RLock()
 
 
 def _fingerprint(settings: AppSettings) -> tuple[tuple[str, str], ...]:
-    return tuple(sorted((key, repr(value)) for key, value in asdict(settings.stt).items()))
+    return tuple(sorted((key, repr(value)) for key, value in asdict(settings.stt).items()
+                        if key != "partial_transcription"))
 
 
 def get_transcriber(*, reload: bool = False) -> WhisperTranscriber:

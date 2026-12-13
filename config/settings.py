@@ -110,6 +110,7 @@ class STTSettings:
     compute_type: str = "float16"
     language: str | None = None
     beam_size: int = 5
+    partial_transcription: bool = True
 
 
 @dataclass

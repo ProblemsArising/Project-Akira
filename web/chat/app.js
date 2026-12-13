@@ -2,6 +2,7 @@
   "use strict";
 
   const elements = {
+    partial: document.getElementById("partialTranscript"),
     messages: document.getElementById("messages"),
     welcomeCard: document.getElementById("welcomeCard"),
     composer: document.getElementById("composer"),
@@ -98,7 +99,14 @@
     }
   }
 
+  function preview(text = "") {
+    elements.partial.hidden = !text;
+    elements.partial.textContent = text ? "Hearing… " + text : "";
+    elements.partial.scrollTop = elements.partial.scrollHeight;
+  }
+
   function clearMessages() {
+    preview();
     elements.messages.querySelectorAll(".message").forEach((node) => node.remove());
     if (elements.welcomeCard) {
       elements.welcomeCard.hidden = false;
@@ -164,6 +172,7 @@
 
   function updateListeningState(isListening, isRunning = isListening) {
     state.listening = Boolean(isListening);
+    if (!state.listening) preview();
     state.running = Boolean(isRunning);
 
     elements.listenButton.classList.toggle("active", state.listening);
@@ -306,11 +315,17 @@
         updateListeningState(data.is_listening, data.is_running);
         break;
 
+      case "voice.transcription.partial":
+        if (state.listening) preview(data.text);
+        break;
+
       case "voice.recording.started":
+        preview();
         setActivity("Listening");
         break;
 
       case "voice.recording.completed":
+        preview();
         setActivity("Transcribing");
         break;
 
@@ -325,6 +340,7 @@
       case "voice.recording.cancelled":
       case "voice.transcription.cancelled":
       case "voice.transcription.empty":
+        preview();
         setActivity(state.listening ? "Listening" : "Ready");
         break;
 
@@ -429,6 +445,7 @@
     });
 
     socket.addEventListener("close", () => {
+      preview();
       if (state.websocket !== socket) {
         return;
       }
