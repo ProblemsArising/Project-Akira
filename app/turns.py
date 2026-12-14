@@ -62,8 +62,10 @@ class Turns:
         with self.lock:
             self.voiced.set()
             if self.active is not None:
-                self.active.set()
-                self.change("interrupted")
+                if not self.active.is_set():
+                    self.active.set()
+                    self.change("interrupted")
+                    print("Speech detected during reply. Interruption requested.")
             else:
                 self.change("hearing")
 

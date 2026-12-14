@@ -286,6 +286,8 @@ class ConversationService:
         if settings.audio.duplex:
             microphone.on_speech = service._turns.speech
             microphone.on_onset = service._turns.onset
+            microphone.waiting_for_more = lambda: service._turns.state == "waiting"
+            microphone.reply_active = lambda: service._turns.active is not None
         if settings.stt.partial_transcription:
             microphone.on_partial = lambda text: service._emit_event(
                 "voice.transcription.partial", {"text": text}
@@ -697,7 +699,8 @@ class ConversationService:
             self._emit_event("voice.recording.started", {})
         audio_file = self._recorder()
         if not audio_file:
-            self._emit_event("voice.recording.cancelled", {})
+            if self._turns.active is None:
+                self._emit_event("voice.recording.cancelled", {})
             return None
 
         verifier.invalidate()

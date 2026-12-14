@@ -62,7 +62,15 @@ one continuation after the normal silence threshold and transcription.
 The first sound can hold the window open for a short word. An unfinished
 “My favorite color is” is skipped if no answer follows. During duplex
 transcription the input queue retains up to three seconds of the latest
-audio in memory to catch an early continuation.
+audio in memory to catch an early continuation. Only an unfinished phrase
+uses this audio. Ordinary replies start listening with fresh microphone frames.
+Rolling older frames out of this buffer is normal. Live dropped-frame warnings
+are limited to one every ten seconds per listening session.
+
+The terminal prints `Speech detected during reply. Interruption requested.`
+when the microphone triggers cancellation. A brief click during playback
+does not reserve the follow-up slot.
+
 A complete question proceeds immediately. Whisper punctuation can affect
 the decision. The usual recording limit applies to the continuation.
 

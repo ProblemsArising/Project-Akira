@@ -161,6 +161,8 @@ def record_audio(
     previews: PartialTranscripts | None = None,
     on_speech=None,
     on_onset=None,
+    continuation=False,
+    reply_active=None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -205,7 +207,7 @@ def record_audio(
     speech_start_time = None
     last_speech_time = None
 
-    source = capture.window() if capture else sd.InputStream(
+    source = capture.window(continuation=continuation) if capture else sd.InputStream(
         device=input_device,
         samplerate=stream_sample_rate,
         channels=channels,
@@ -238,6 +240,7 @@ def record_audio(
                 f"| start: {start_threshold:.4f} | stop: {end_threshold:.4f}"
             )
 
+        warned = False
         samples_read = 0
         while True:
             if _stop_requested(stop_event):
@@ -246,7 +249,11 @@ def record_audio(
 
             frame, overflowed = stream.read(frame_size)
             if overflowed:
-                print("⚠️ Mic buffer overflowed; continuing...")
+                if capture is not None:
+                    capture.warn_overflow()
+                elif not warned:
+                    print("⚠️ Live microphone input dropped frames. Continuing capture.")
+                    warned = True
 
             frame = frame.copy()
             volume = _rms(frame)
@@ -299,6 +306,11 @@ def record_audio(
 
     if _stop_requested(stop_event):
         print("⏹️ Listening stopped.")
+        return None
+
+    # A click must not occupy the only follow-up slot for the rest of
+    # playback. Short continuations still count while waiting for a suffix.
+    if not notified and not continuation and reply_active and reply_active():
         return None
 
     if not recorded_frames:
@@ -360,6 +372,8 @@ class MicrophoneRecorder:
         self.on_partial = None
         self.on_speech = None
         self.on_onset = None
+        self.waiting_for_more = None
+        self.reply_active = None
         self._previews = None
 
     @contextmanager
@@ -408,6 +422,8 @@ class MicrophoneRecorder:
             previews=self._previews,
             on_speech=self.on_speech,
             on_onset=self.on_onset,
+            continuation=bool(self.waiting_for_more and self.waiting_for_more()),
+            reply_active=self.reply_active,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,
