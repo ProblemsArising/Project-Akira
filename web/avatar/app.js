@@ -397,6 +397,7 @@ function handleEvent(event) {
     case "voice.transcription.empty":
       restoreIdle();
       break;
+    case "chat.interrupted":
     case "chat.failed":
       if (embeddedRenderer) embeddedRenderer.setSpeaking(false);
       if (bodyPosePlayer) bodyPosePlayer.cancel();

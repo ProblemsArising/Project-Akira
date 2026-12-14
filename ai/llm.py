@@ -19,6 +19,7 @@ from .llm_backend import (
     normalize_backend_id,
 )
 from .memory import build_memory_context, remember_turn
+from app.turns import checkpoint, current_job
 from .personality import get_personality
 from .prompt_builder import build_prompt_messages
 
@@ -313,7 +314,9 @@ class LocalLLM:
             "model": self.llm_settings.model,
             "messages": [dict(message) for message in api_messages],
         }
-        return self.client.chat.completions.create(
+        streaming = current_job.get() is not None and self._owns_client
+        response = self.client.chat.completions.create(
+            **({"stream": True} if streaming else {}),
             model=self.llm_settings.model,
             messages=api_messages,
             temperature=float(self.llm_settings.temperature),
@@ -322,8 +325,33 @@ class LocalLLM:
             stop=list(self.llm_settings.stop_sequences),
         )
 
+        if not streaming:
+            return response
+
+        parts = []
+        reason = None
+        reasoning = False
+        try:
+            for chunk in response:
+                checkpoint()
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                reason = choice.finish_reason or reason
+                delta = choice.delta
+                if getattr(delta, "content", None):
+                    parts.append(delta.content)
+                if getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None):
+                    reasoning = True
+        finally:
+            response.close()
+        return {"_akira_stream": True, "text": "".join(parts).strip(),
+                "finish": reason, "reasoning": reasoning}
+
     @staticmethod
     def _response_details(response: Any) -> tuple[str, str | None, str | None]:
+        if isinstance(response, Mapping) and response.get("_akira_stream"):
+            return response["text"], response["finish"], "present" if response["reasoning"] else None
         if isinstance(response, Mapping) and response.get("_akira_native"):
             messages: list[str] = []
             reasoning_parts: list[str] = []
@@ -394,10 +422,12 @@ class LocalLLM:
 
             try:
                 for attempt in range(retries + 1):
+                    checkpoint()
                     response = self._create_completion(
                         api_messages,
                         max_tokens=max_tokens,
                     )
+                    checkpoint()
                     reply, finish_reason, reasoning = self._response_details(response)
                     last_finish_reason = finish_reason
                     last_had_reasoning = bool(reasoning)

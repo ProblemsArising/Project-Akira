@@ -61,6 +61,7 @@
 
     "audio.input_device": { label: "Input device", description: "Leave empty for the Windows default. Friendly selectors arrive later.", nullable: true, numericNullable: true, advanced: true },
     "audio.output_device": { label: "Output device", description: "Leave empty for the Windows default.", nullable: true, numericNullable: true, advanced: true },
+    "audio.duplex": { label: "Listen during replies", description: "Use headphones. Speaking while Akira thinks or talks interrupts her reply." },
     "audio.end_silence_seconds": { label: "Stop after silence", description: "Seconds of silence before a sentence is submitted.", min: 0.05, max: 30, step: 0.05 },
     "audio.pre_roll_seconds": { label: "Speech pre-roll", description: "Keeps audio immediately before speech detection.", min: 0, max: 10, step: 0.05 },
     "audio.start_threshold_multiplier": { label: "Start sensitivity", description: "Lower starts recording more easily.", min: 0.1, max: 100, step: 0.1 },

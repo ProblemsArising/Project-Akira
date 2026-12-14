@@ -15,6 +15,7 @@ import pyttsx3
 import scipy.io.wavfile as wav
 import sounddevice as sd
 
+from app.turns import checkpoint, current_job, InterruptedTurn
 from audio.lipsync import build_audio_lipsync_profile
 from avatar.vmc import start_talking, stop_talking
 from avatar.vmc import start_talking_audio
@@ -200,12 +201,29 @@ class DirectAudioPlayer:
             self.output_device,
         )
         try:
+            if current_job.get() is not None:
+                # Only abort this turn's stream. Never stop other audio globally.
+                checkpoint()
+                block = max(1, int(playback_rate * .03))
+                channels = 1 if playback.ndim == 1 else playback.shape[1]
+                with sd.OutputStream(samplerate=playback_rate, channels=channels,
+                                     device=self.output_device, dtype="float32") as stream:
+                    try:
+                        for offset in range(0, len(playback), block):
+                            checkpoint()
+                            stream.write(np.ascontiguousarray(playback[offset:offset + block]))
+                    except InterruptedTurn:
+                        stream.abort()
+                        raise
+                return
             sd.play(
                 playback,
                 samplerate=playback_rate,
                 device=self.output_device,
                 blocking=True,
             )
+        except InterruptedTurn:
+            raise
         except Exception as error:
             target = (
                 "the system default output device"
@@ -338,7 +356,9 @@ class TextToSpeech:
     def render(self, text: str) -> SynthesizedAudio | None:
         """Create the final buffer after optional in-memory voice conversion."""
 
+        checkpoint()
         audio = self.synthesize(text)
+        checkpoint()
         if audio is None or self.audio_converter is None:
             return audio
 
@@ -362,7 +382,7 @@ class TextToSpeech:
         # Preserve SAPI's original direct path when no conversion or explicit
         # routing is requested. RVC must always use the buffer path so the
         # converted result, not the source TTS voice, reaches the speakers.
-        if self.audio_converter is None and self.output_device is None:
+        if current_job.get() is None and self.audio_converter is None and self.output_device is None:
             self._speak_to_system_default(normalized)
         else:
             self._speak_to_audio_buffer(normalized)
@@ -389,6 +409,7 @@ class TextToSpeech:
 
     def _speak_to_audio_buffer(self, text: str) -> None:
         final_audio = self.render(text)
+        checkpoint()
         if final_audio is None:
             return
 

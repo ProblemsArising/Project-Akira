@@ -67,6 +67,7 @@
     "partial_transcription": true
   },
   "audio": {
+    "duplex": false,
     "recording_file": "input.wav",
     "input_device": null,
     "output_device": null,

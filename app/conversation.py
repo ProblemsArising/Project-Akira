@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ai.verification import verifier
 from app.voice_pipeline import VoicePipeline
+from app.turns import Turns, InterruptedTurn, checkpoint, current_job, needs_continuation
 
 from contextlib import nullcontext
 import importlib
@@ -151,6 +152,7 @@ class ConversationService:
         stop_recorder: RecorderControl | None = None,
         reset_recorder: RecorderControl | None = None,
         capture_session=nullcontext,
+        duplex: bool = False,
         speech_enabled: Callable[[], bool] | None = None,
         on_listening_changed: ListeningStateCallback | None = None,
         on_event: ConversationEventCallback | None = None,
@@ -171,6 +173,8 @@ class ConversationService:
         self._stop_recorder = stop_recorder
         self._reset_recorder = reset_recorder
         self._capture_session = capture_session
+        self._duplex = duplex
+        self._turns = Turns(self._emit_event)
         self._on_listening_changed = on_listening_changed
         self._load_conversation_context = load_conversation_context
         self._reset_conversation_context = reset_conversation_context
@@ -274,10 +278,13 @@ class ConversationService:
             stop_recorder=microphone.request_stop,
             reset_recorder=microphone.reset,
             capture_session=microphone.session,
+            duplex=settings.audio.duplex,
             load_conversation_context=load_short_term_context,
             reset_conversation_context=reset_short_term_context,
             **kwargs,
         )
+        if settings.audio.duplex:
+            microphone.on_speech = service._turns.speech
         if settings.stt.partial_transcription:
             microphone.on_partial = lambda text: service._emit_event(
                 "voice.transcription.partial", {"text": text}
@@ -531,7 +538,11 @@ class ConversationService:
         if not normalized_text:
             return None
 
-        with self._turn_lock:
+        with self._turn_lock, self._turns.job(self._duplex and self.is_listening):
+            if source == "voice" and self._duplex and self._pipeline:
+                if self.stop_requested:
+                    return None
+                self._pipeline.resume()
             if self._speech_enabled is not None:
                 speak = speak and self._speech_enabled()
             self._emit_event(
@@ -548,7 +559,9 @@ class ConversationService:
                 if self._on_user_text is not None:
                     self._on_user_text(normalized_text)
 
+                checkpoint()
                 reply = str(self._responder(normalized_text)).strip()
+                checkpoint()
                 if not reply:
                     self._emit_event(
                         "chat.failed",
@@ -580,9 +593,18 @@ class ConversationService:
 
                 spoken = False
                 if speak:
-                    self._speaker(reply)
-                    spoken = True
+                    try:
+                        if current_job.get():
+                            self._turns.speaking()
+                        self._speaker(reply)
+                        checkpoint()
+                        spoken = True
+                    except InterruptedTurn:
+                        # The complete text is already visible. Keep it in history.
+                        spoken = False
 
+                if current_job.get():
+                    self._turns.finish()
                 result = ConversationResult(
                     user_text=normalized_text,
                     reply=reply,
@@ -608,6 +630,11 @@ class ConversationService:
                     },
                 )
                 return result
+            except InterruptedTurn:
+                self._emit_event("chat.interrupted", {"source": source, "user_text": normalized_text})
+                if source == "text":
+                    raise
+                return None
             except Exception as error:
                 self._emit_event(
                     "chat.failed",
@@ -665,7 +692,8 @@ class ConversationService:
         return self._process_recording(audio) if audio else None
 
     def _record_voice(self) -> str | None:
-        self._emit_event("voice.recording.started", {})
+        if not self._duplex or self._turns.begin_capture():
+            self._emit_event("voice.recording.started", {})
         audio_file = self._recorder()
         if not audio_file:
             self._emit_event("voice.recording.cancelled", {})
@@ -677,6 +705,9 @@ class ConversationService:
     def _process_recording(
         self, audio_file: str, *, listening: bool = False
     ) -> ConversationResult | None:
+        if listening and self._duplex:
+            self._turns.voiced.clear()
+            self._turns.change("transcribing")
         normalized_audio_file = str(Path(audio_file))
         self._emit_event(
             "voice.recording.completed",
@@ -703,6 +734,19 @@ class ConversationService:
             return None
 
         normalized_text = text.strip()
+        if listening and self._duplex and self._pipeline and needs_continuation(normalized_text):
+            self._turns.change("waiting")
+            extra = self._pipeline.continuation(self._turns.voiced)
+            if extra and not self.stop_requested:
+                self._turns.voiced.clear()
+                self._turns.change("transcribing")
+                with verifier.priority():
+                    suffix = self._transcriber(extra)
+                if suffix and suffix.strip():
+                    normalized_text = normalized_text.rstrip(" .…") + " " + suffix.strip()
+            if self.stop_requested:
+                self._emit_event("voice.transcription.cancelled", {"audio_file": normalized_audio_file})
+                return None
         self._emit_event(
             "voice.transcription.completed",
             {
@@ -772,6 +816,8 @@ class ConversationService:
                 self.request_stop,
             )
         finally:
+            self._turns.voiced.clear()
+            self._turns.change("idle")
             self._finish_listening()
 
     def run_voice_loop(self) -> None:
@@ -825,6 +871,7 @@ class ConversationService:
                 thread = None  # The processing thread waits for this capture worker.
 
         self._stop_event.set()
+        self._turns.cancel()
         if was_listening:
             self._notify_listening_changed(False)
         if self._stop_recorder is not None:

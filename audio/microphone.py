@@ -159,6 +159,7 @@ def record_audio(
     *,
     capture: ContinuousCapture | None = None,
     previews: PartialTranscripts | None = None,
+    on_speech=None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -198,6 +199,8 @@ def record_audio(
 
     recorded_frames = []
     speech_started = False
+    voiced_frames = 0
+    notified = False
     speech_start_time = None
     last_speech_time = None
 
@@ -268,6 +271,12 @@ def record_audio(
 
             if volume >= end_threshold:
                 last_speech_time = now
+                voiced_frames += 1
+            else:
+                voiced_frames = max(0, voiced_frames - 1)
+            if on_speech and not notified and voiced_frames * frame_size >= .24 * stream_sample_rate:
+                notified = True
+                on_speech()
 
             # These values are guaranteed to be populated once speech starts.
             recording_duration = now - speech_start_time
@@ -346,6 +355,7 @@ class MicrophoneRecorder:
         self._stop_event = threading.Event()
         self._capture = None
         self.on_partial = None
+        self.on_speech = None
         self._previews = None
 
     @contextmanager
@@ -391,6 +401,7 @@ class MicrophoneRecorder:
             self.output_file,
             capture=self._capture,
             previews=self._previews,
+            on_speech=self.on_speech,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

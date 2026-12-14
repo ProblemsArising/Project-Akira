@@ -34,11 +34,39 @@ A callback copies frames into a bounded queue while the recorder waits for speec
 If the reader falls behind, the oldest frames are dropped. The queue holds
 roughly one second of audio at the default settings.
 
-During transcription, generation and playback, incoming frames are discarded.
-Wait until Akira finishes speaking before starting the next turn. Speech during
-a reply cannot interrupt playback yet. Stop and restart listening to recalibrate
-after a change in background noise or input device. Standalone recordings still
-release the device after one turn.
+By default, Akira discards incoming frames during transcription, generation
+and playback. Stop and restart listening to recalibrate after a change in
+background noise or input device.
+
+## Listen during replies
+
+1. Wear headphones. Open **Settings → Microphone**, enable **Listen during replies**
+   and save. Restart Akira if the service was already loaded.
+2. Start listening in Chat. Ask for a long story, then say “Actually, tell me a joke”
+   while Akira is thinking. Check that the new request gets a reply.
+3. With **Speak replies** enabled, interrupt a long spoken response. Playback
+   should stop and the new utterance should become the next turn. Muting
+   **Speak replies** still allows microphone input and text responses.
+4. Say “My favorite color is” and pause until **Waiting for more…** appears.
+   Say “blue” promptly. Look for a single combined request.
+
+This mode is off by default because microphone input includes sound from
+nearby speakers. There is no echo cancellation. Background speech or sustained
+noise can interrupt a reply. Roughly a quarter second of voice activity
+triggers an interruption. The capture worker holds at most one follow-up.
+
+The completion check uses English wording and punctuation from the final
+transcript. An unfinished phrase gets up to 1.5 additional seconds to start
+one continuation after the normal silence threshold and transcription.
+A complete question proceeds immediately. Whisper punctuation can affect
+the decision. The usual recording limit applies to the continuation.
+
+OpenAI-compatible streaming requests check cancellation between chunks.
+A native non-streaming request, speech synthesis or RVC conversion already
+under way can take time to return. Canceled generation discards unfinished
+text. If the complete reply is already visible, interrupting playback keeps
+that text in history. Stopping listening also cancels active duplex work.
+Audio output uses short blocks on the configured device in this mode.
 
 ## Interruptible microphone recording
 
@@ -68,13 +96,13 @@ The Chat page uses `POST /api/listening/start` and `POST /api/listening/stop`. T
 
 A dedicated capture worker owns the microphone session and detects each
 utterance. It hands the completed recording to the conversation loop for
-transcription, reply generation and playback. The worker waits for that turn
-to finish before reusing the recording file. This prevents overwrites and
+transcription, reply generation and playback. The worker reuses the recording file after the turn finishes by default.
+With overlapping listening enabled it can reuse it after transcription. This prevents overwrites and
 keeps transcripts and replies in order.
 
 Stop Listening releases the microphone even if transcription is still running.
 An in-progress transcription can finish, but its result is discarded if you
-stopped listening. Wait for processing to finish before restarting. A reply
+stopped listening. Wait for processing to finish before restarting. In the default mode a reply
 already generating or playing can still finish. Calling `process_voice_once()`
 directly still runs a single synchronous turn.
 

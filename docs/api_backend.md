@@ -56,6 +56,8 @@ python server.py --reload
 
 Use the current record token for mutations. Refresh the list on HTTP 409 before retrying. See [memory and preview](memory.md), [Discord](discord.md), [Models](model_backend_selector.md) and [Personalities](personality_editor.md) for feature-specific behavior.
 
+When listening during replies is enabled, a spoken interruption during typed generation returns HTTP 409 with detail `Reply interrupted`.
+
 The Chat switch saves `tts.speak_replies` via `PATCH /api/settings` without restarting the service. When disabled it overrides `speak: true`. A request with `speak: false` always stays silent.
 
 Example chat request:

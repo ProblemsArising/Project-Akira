@@ -78,6 +78,8 @@ used. Typed messages do not require Whisper. Local inference and voice conversio
 
 ## Microphone and VAD
 
+`audio.duplex` defaults to `false`. Enable [Listen during replies](listening_controls.md#listen-during-replies) with headphones for voice interruption and extra time to finish incomplete phrases.
+
 The `audio` section now controls the recording filename, requested sample rate,
 channels, VAD frame size, pre-roll, silence timeout, recording limits,
 calibration time, and start/stop thresholds. The selected microphone can still
