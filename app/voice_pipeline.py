@@ -37,7 +37,7 @@ class VoicePipeline:
             self._released = True
             self._slot.set()
 
-    def continuation(self, voiced: Event, grace: float = 1.5) -> str | None:
+    def continuation(self, voiced: Event, grace: float = 4.0) -> str | None:
         """Allow a short pause plus the recorder's own bounded utterance window."""
         self.resume()
         deadline = monotonic() + grace

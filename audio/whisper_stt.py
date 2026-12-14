@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 from dataclasses import asdict
@@ -60,6 +61,31 @@ def add_cuda_dll_dirs() -> None:
         _DLLS_CONFIGURED = True
 
 
+def _numeric_loop(text: str, info: Any) -> bool:
+    """Ignore narrow numeric decoding loops without filtering ordinary quantities."""
+    compact = re.sub(r"\s+", "", text.casefold()).rstrip(".!?")
+    # A long run of identical dotted components, excluding normal IPs/versions.
+    if re.fullmatch(r"\d+([.,]\d)(?:\1){5,}", compact):
+        return True
+    # Language confidence is not transcript confidence. Require repeated
+    # numbers with the same unit and no surrounding words as well.
+    probability = getattr(info, "language_probability", None)
+    if not isinstance(probability, (int, float)) or probability >= .60:
+        return False
+    items = re.findall(r"\d+(?:[.,]\d+)?(?:kg|mg|lbs?|oz|g|km|cm|mm|m)", compact)
+    return (len(items) >= 4 and "".join(items) == compact
+            and len(items) - len(set(items)) >= 2)
+
+
+def _decode_text(segments, info, *, preview=False):
+    text = " ".join(segment.text.strip() for segment in segments).strip()
+    if _numeric_loop(text, info):
+        if not preview:
+            print("Skipped a repetitive numeric transcript. Please repeat the last phrase.")
+        return ""
+    return text
+
+
 class WhisperTranscriber:
     """Lazy Faster-Whisper model configured from ``AppSettings``."""
 
@@ -102,8 +128,8 @@ class WhisperTranscriber:
             options = dict(beam_size=1, temperature=0.0, condition_on_previous_text=False)
             if self.stt_settings.language:
                 options["language"] = self.stt_settings.language
-            segments, _ = self._load_model().transcribe(samples, **options)
-            return " ".join(segment.text.strip() for segment in segments).strip()
+            segments, info = self._load_model().transcribe(samples, **options)
+            return _decode_text(segments, info, preview=True)
 
     def transcribe(self, audio_file: str = AUDIO_FILE) -> str:
         # Faster-Whisper performs inference while iterating the generator.
@@ -118,9 +144,10 @@ class WhisperTranscriber:
         if self.stt_settings.language:
             options["language"] = self.stt_settings.language
 
-        segments, _ = model.transcribe(audio_file, **options)
-        text = " ".join(segment.text.strip() for segment in segments).strip()
-        print("You said:", text)
+        segments, info = model.transcribe(audio_file, **options)
+        text = _decode_text(segments, info)
+        if text:
+            print("You said:", text)
         return text
 
 

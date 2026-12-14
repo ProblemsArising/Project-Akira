@@ -160,6 +160,7 @@ def record_audio(
     capture: ContinuousCapture | None = None,
     previews: PartialTranscripts | None = None,
     on_speech=None,
+    on_onset=None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -259,6 +260,8 @@ def record_audio(
                 if volume >= start_threshold:
                     from ai.verification import verifier
                     verifier.invalidate()
+                    if on_onset:
+                        on_onset()
                     speech_started = True
                     speech_start_time = now
                     last_speech_time = now
@@ -356,6 +359,7 @@ class MicrophoneRecorder:
         self._capture = None
         self.on_partial = None
         self.on_speech = None
+        self.on_onset = None
         self._previews = None
 
     @contextmanager
@@ -369,6 +373,7 @@ class MicrophoneRecorder:
         )
         capture = ContinuousCapture(
             sd.InputStream, self._stop_event, device=self.input_device, rate=rate,
+            retain=self.on_speech is not None,
             channels=self.channels, frame_size=max(1, int(rate * self.frame_ms / 1000)),
         )
         self._capture = capture
@@ -402,6 +407,7 @@ class MicrophoneRecorder:
             capture=self._capture,
             previews=self._previews,
             on_speech=self.on_speech,
+            on_onset=self.on_onset,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

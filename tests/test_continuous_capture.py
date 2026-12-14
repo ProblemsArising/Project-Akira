@@ -109,3 +109,16 @@ class CaptureTests(unittest.TestCase):
             service.run_voice_loop()
         self.assertFalse(service.is_listening)
         self.factory.return_value.close.assert_called_once()
+
+    def test_duplex_preserves_continuation_during_transcription(self):
+        self.recorder.on_speech = lambda: None
+        with self.recorder.session():
+            capture = self.recorder._capture
+            with capture.window():
+                self.send(.5)
+                capture.read(960)
+            self.send(.7)
+            with capture.window():
+                data, overflow = capture.read(960)
+                self.assertFalse(overflow)
+                self.assertAlmostEqual(data[0, 0], .7)

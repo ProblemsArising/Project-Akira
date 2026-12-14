@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from ai.verification import verifier
 from app.voice_pipeline import VoicePipeline
-from app.turns import Turns, InterruptedTurn, checkpoint, current_job, needs_continuation
+from app.turns import Turns, InterruptedTurn, checkpoint, current_job, needs_continuation, missing_favorite
 
 from contextlib import nullcontext
 import importlib
@@ -285,6 +285,7 @@ class ConversationService:
         )
         if settings.audio.duplex:
             microphone.on_speech = service._turns.speech
+            microphone.on_onset = service._turns.onset
         if settings.stt.partial_transcription:
             microphone.on_partial = lambda text: service._emit_event(
                 "voice.transcription.partial", {"text": text}
@@ -735,6 +736,7 @@ class ConversationService:
 
         normalized_text = text.strip()
         if listening and self._duplex and self._pipeline and needs_continuation(normalized_text):
+            print("Waiting up to 4 seconds for the rest of your sentence.")
             self._turns.change("waiting")
             extra = self._pipeline.continuation(self._turns.voiced)
             if extra and not self.stop_requested:
@@ -743,7 +745,16 @@ class ConversationService:
                 with verifier.priority():
                     suffix = self._transcriber(extra)
                 if suffix and suffix.strip():
-                    normalized_text = normalized_text.rstrip(" .…") + " " + suffix.strip()
+                    normalized_text = normalized_text.rstrip(" .,?!…") + " " + suffix.strip()
+                    print("Combined transcript:", normalized_text)
+                else:
+                    self._emit_event("voice.transcription.empty", {"audio_file": normalized_audio_file})
+                    return None
+            if not extra and not self.stop_requested and missing_favorite(normalized_text):
+                print("Incomplete favorite skipped. Please repeat the full sentence.")
+                self._turns.change("listening")
+                self._emit_event("voice.transcription.empty", {"audio_file": normalized_audio_file})
+                return None
             if self.stop_requested:
                 self._emit_event("voice.transcription.cancelled", {"audio_file": normalized_audio_file})
                 return None

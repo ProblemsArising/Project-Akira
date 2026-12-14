@@ -8,12 +8,14 @@ from threading import Lock
 class ContinuousCapture:
     """Keep the device running between turns, delivering only requested audio."""
 
-    def __init__(self, stream_factory, stop_event, *, device, rate, channels, frame_size):
+    def __init__(self, stream_factory, stop_event, *, device, rate, channels, frame_size, retain=False):
         self.rate = rate
         self.frame_size = frame_size
         self.noise_floor = None
         self._stop = stop_event
         self._lock = Lock()
+        self._retain = retain
+        self._reading = False
         self._frames = None
         self._stream = stream_factory(
             device=device, samplerate=rate, channels=channels, dtype="float32",
@@ -43,16 +45,23 @@ class ContinuousCapture:
     @contextmanager
     def window(self):
         with self._lock:
-            if self._frames is not None:
+            if self._reading:
                 raise RuntimeError("Microphone capture already has a reader")
-            self._frames = Queue(maxsize=max(2, self.rate // self.frame_size))
+            self._reading = True
+            if self._frames is None:
+                # In duplex mode keep the newest audio while Whisper owns the WAV.
+                seconds = 3 if self._retain else 1
+                self._frames = Queue(maxsize=max(2, seconds * self.rate // self.frame_size))
         try:
             yield self
         finally:
-            self._frames = None
+            with self._lock:
+                self._reading = False
+                if not self._retain:
+                    self._frames = None
 
     def read(self, size):
-        if size != self.frame_size or self._frames is None:
+        if size != self.frame_size or not self._reading:
             raise RuntimeError("Invalid microphone read")
         while not self._stop.is_set():
             try:

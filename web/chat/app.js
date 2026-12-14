@@ -119,9 +119,10 @@
     }
   }
 
-  function preview(text = "") {
+  function preview(text = "", waiting = false) {
+    elements.partial.classList.toggle("waiting", waiting);
     elements.partial.hidden = !text;
-    elements.partial.textContent = text ? "Hearing… " + text : "";
+    elements.partial.textContent = waiting ? text : (text ? "Hearing… " + text : "");
     elements.partial.scrollTop = elements.partial.scrollHeight;
   }
 
@@ -348,6 +349,13 @@
         const labels = { waiting: "Waiting for more…", interrupted: "Interrupted",
           hearing: "Hearing you", thinking: "Thinking", transcribing: "Transcribing",
           listening: "Listening", speaking: "Speaking", idle: "Ready" };
+        if (data.state === "waiting") {
+          preview("Waiting for more… Finish your sentence now.", true);
+          elements.partial.scrollIntoView({ block: "nearest" });
+          scrollToBottom();
+        } else if (elements.partial.classList.contains("waiting")) {
+          preview();
+        }
         if (labels[data.state]) setActivity(labels[data.state]);
         break;
       }
@@ -382,6 +390,7 @@
         break;
 
       case "voice.transcription.completed":
+        preview();
         setActivity("Thinking");
         break;
 

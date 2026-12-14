@@ -201,3 +201,35 @@ class DuplexTests(unittest.TestCase):
                 record_audio(capture=capture, on_speech=callback,
                              min_record_seconds=.03, end_silence_seconds=.12)
             self.assertEqual(callback.call_count, expected)
+
+    def test_unfinished_favorite_waits_and_is_not_submitted_alone(self):
+        respond = Mock()
+        states = []
+        service = ConversationService(
+            recorder=Mock(), transcriber=lambda path: "My favorite color is",
+            responder=respond, speaker=Mock(), duplex=True,
+            on_event=lambda kind, data: states.append(data["state"]) if kind == "voice.state" else None,
+        )
+        service._pipeline = Mock()
+        service._pipeline.continuation.return_value = None
+        service._process_recording("test.wav", listening=True)
+        self.assertEqual(states, ["transcribing", "waiting", "listening"])
+        respond.assert_not_called()
+
+    def test_short_word_can_finish_after_deadline_without_barge_in(self):
+        from app.voice_pipeline import VoicePipeline
+        from contextlib import nullcontext
+        from queue import Empty
+        turns = Turns(Mock())
+        turns.change("waiting")
+        turns.onset()
+        pipeline = VoicePipeline(nullcontext, Mock(), threading.Event())
+        pipeline._recordings = Mock()
+        pipeline._recordings.get.side_effect = [Empty(), "purple.wav"]
+        self.assertEqual(pipeline.continuation(turns.voiced, grace=0), "purple.wav")
+        self.assertEqual(turns.state, "waiting")
+        turns.change("listening")
+        turns.begin_capture()
+        with turns.job(True):
+            turns.onset()
+            checkpoint()

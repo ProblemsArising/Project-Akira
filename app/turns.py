@@ -52,6 +52,12 @@ class Turns:
             if self.active is current_job.get():
                 self.active = None
 
+    def onset(self):
+        # A single short word can finish a sentence. Keep barge-in separate.
+        with self.lock:
+            if self.state == "waiting":
+                self.voiced.set()
+
     def speech(self):
         with self.lock:
             self.voiced.set()
@@ -87,9 +93,16 @@ class Turns:
                     self.change("hearing" if self.voiced.is_set() else "listening")
 
 
+def missing_favorite(text: str) -> bool:
+    """Avoid submitting an unfinished favorite as a standalone preference."""
+    return bool(re.fullmatch(r"my favou?rite [\w -]+ is[ .,?!…]*", text.strip(), re.I))
+
+
 def needs_continuation(text: str) -> bool:
     """Conservative English cues for a thought cut off by a long pause."""
     words = text.strip().casefold().replace("’", "'")
+    if missing_favorite(words):
+        return True
     if not words or words.endswith(("?", "!")):
         return False
     if words.endswith(("...", "…", ",")):

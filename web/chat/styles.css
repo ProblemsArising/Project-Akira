@@ -711,3 +711,13 @@ textarea::placeholder {
   max-height: 4.5em;
   overflow: auto;
 }
+
+.partial-transcript.waiting {
+  color: var(--text);
+  background: var(--panel-soft);
+  border-left: 3px solid var(--accent);
+  padding: .65rem .9rem;
+  border-radius: 6px;
+  font-style: normal;
+  font-weight: 600;
+}

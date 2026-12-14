@@ -56,8 +56,13 @@ noise can interrupt a reply. Roughly a quarter second of voice activity
 triggers an interruption. The capture worker holds at most one follow-up.
 
 The completion check uses English wording and punctuation from the final
-transcript. An unfinished phrase gets up to 1.5 additional seconds to start
+transcript. The **Waiting for more…** prompt appears above the message box.
+An unfinished phrase gets up to four additional seconds to start
 one continuation after the normal silence threshold and transcription.
+The first sound can hold the window open for a short word. An unfinished
+“My favorite color is” is skipped if no answer follows. During duplex
+transcription the input queue retains up to three seconds of the latest
+audio in memory to catch an early continuation.
 A complete question proceeds immediately. Whisper punctuation can affect
 the decision. The usual recording limit applies to the continuation.
 
@@ -120,3 +125,13 @@ Short turns or a cold model may finish without a preview. The final pass uses
 the whole recording and your normal beam size. A running preview can delay
 that pass on slower hardware. Turn previews off to skip this extra work.
 Restart Akira after changing the setting if the service is already loaded.
+
+
+## Repetitive numeric transcripts
+
+If automatic language detection keeps switching languages during an English
+conversation, set **Settings → Speech recognition → Language** to `en`, save
+and restart. Leave it blank for automatic recognition. Whisper previews and
+final transcripts skip long repeated decimal loops and repeated measurement
+lists with low language confidence. A skipped final transcript does not
+generate a chat turn. Repeat the phrase if needed.
