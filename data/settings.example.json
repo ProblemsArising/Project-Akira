@@ -84,6 +84,7 @@
     "min_end_threshold": 0.006
   },
   "tts": {
+    "speak_replies": true,
     "voice_index": 1,
     "rate": 175,
     "volume": 1.0

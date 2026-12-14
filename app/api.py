@@ -229,6 +229,7 @@ class BackendRuntime:
                     service = self._service_factory()
                 else:
                     service = ConversationService.from_default_components(
+                        speech_enabled=lambda: get_settings().tts.speak_replies,
                         on_reply=None,
                         history_store=self.history,
                     )
@@ -1534,7 +1535,7 @@ def create_app(
         try:
             result = active_runtime.service.process_text(
                 payload.message,
-                speak=payload.speak,
+                speak=payload.speak and get_settings().tts.speak_replies,
                 source="text",
             )
         except Exception as error:
@@ -3041,7 +3042,10 @@ def create_app(
 
             cleanup = retire_llm_runtime_contexts()
 
-        live_only = (changed_sections == ["memory"] and set(normalized["memory"]) == {"live_verification"})
+        live_only = all(
+            (section, field) in {("memory", "live_verification"), ("tts", "speak_replies")}
+            for section, fields in normalized.items() for field in fields
+        )
         restart_required = active_runtime.service_loaded and not live_only
         event_data: dict[str, Any] = {
             "changed_sections": changed_sections,

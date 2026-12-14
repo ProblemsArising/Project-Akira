@@ -35,9 +35,27 @@
     eventTurn: null,
   };
 
-  const savedSpeak = window.localStorage.getItem("akira.speakReplies");
-  if (savedSpeak !== null) {
-    elements.speakToggle.checked = savedSpeak === "true";
+  async function syncSpeech(save = false) {
+    const toggle = elements.speakToggle;
+    if (state.syncingSpeech) return;
+    state.syncingSpeech = true;
+    toggle.disabled = true;
+    try {
+      const response = await apiRequest("/api/settings", save ? {
+        method: "PATCH",
+        body: JSON.stringify({ changes: { tts: { speak_replies: toggle.checked } } }),
+      } : {});
+      toggle.checked = response.settings.tts.speak_replies === true;
+      try {
+        window.localStorage.removeItem("akira.speakReplies");
+      } catch { /* Browser storage can be disabled. */ }
+    } catch (error) {
+      toggle.checked = false;
+      showError("Could not confirm Speak replies. Check the setting before using voice. " + error.message);
+    } finally {
+      toggle.disabled = false;
+      state.syncingSpeech = false;
+    }
   }
 
   function setConnection(connected, label) {
@@ -254,7 +272,7 @@
         method: "POST",
         body: JSON.stringify({
           message: normalized,
-          speak: elements.speakToggle.checked,
+          speak: !elements.speakToggle.disabled && elements.speakToggle.checked,
         }),
       });
 
@@ -291,6 +309,10 @@
     const data = event.data || {};
 
     switch (event.type) {
+      case "settings.updated":
+        if (data.changed_sections?.includes("tts")) syncSpeech();
+        break;
+
       case "connection.ready":
         setConnection(true, "Connected");
         state.reconnectDelay = 1000;
@@ -552,12 +574,7 @@
     }
   });
 
-  elements.speakToggle.addEventListener("change", () => {
-    window.localStorage.setItem(
-      "akira.speakReplies",
-      String(elements.speakToggle.checked),
-    );
-  });
+  elements.speakToggle.addEventListener("change", () => syncSpeech(true));
 
   elements.listenButton.addEventListener("click", toggleListening);
   elements.newConversationButton.addEventListener(
@@ -572,6 +589,12 @@
     }
   });
 
+  // Preserve an existing mute when this WebView origin is still available.
+  let legacyMute = false;
+  try {
+    legacyMute = window.localStorage.getItem("akira.speakReplies") === "false";
+  } catch { /* The desktop settings file also works without browser storage. */ }
+  syncSpeech(legacyMute);
   connectWebSocket();
   refreshStatus();
   autoResizeInput();

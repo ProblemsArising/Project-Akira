@@ -290,6 +290,29 @@ class ApiBackendTests(unittest.TestCase):
         self.assertEqual(turns.json()[0]["user_text"], "History question")
         self.assertEqual(turns.json()[0]["assistant_text"], "History answer")
 
+    def test_saved_mute_overrides_typed_request_and_survives_reload(self):
+        def change(enabled):
+            result = self.client.patch("/api/settings", json={"changes": {
+                "tts": {"speak_replies": enabled}
+            }})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertFalse(result.json()["restart_required"])
+            self.assertEqual(get_settings(reload=True).tts.speak_replies, enabled)
+
+        def chat(**options):
+            result = self.client.post("/api/chat", json={"message": "Hello", **options})
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()["spoken"]
+
+        self.assertTrue(chat())
+        change(False)
+        self.assertFalse(chat())
+        self.assertFalse(chat(speak=True))
+        change(True)
+        self.assertFalse(chat(speak=False))
+        self.assertTrue(chat(speak=True))
+        self.assertEqual(self.service_factory_calls, 1)
+
     def test_settings_endpoint_returns_current_snapshot(self) -> None:
         response = self.client.get("/api/settings")
         self.assertEqual(response.status_code, 200)

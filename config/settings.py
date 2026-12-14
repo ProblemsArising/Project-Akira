@@ -137,6 +137,7 @@ class TTSSettings:
     voice_index: int = 1
     rate: int = 175
     volume: float = 1.0
+    speak_replies: bool = True
 
 
 @dataclass
