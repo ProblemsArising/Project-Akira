@@ -57,9 +57,11 @@ All actual application actions remain normal HTTP requests.
 | `connection.ready` | Initial status after a browser connects |
 | `connection.pong` | Response to a connection ping |
 | `connection.error` | Invalid or unknown WebSocket command |
-| `status.snapshot` | Current backend state requested by this client |
+| `status.snapshot` | Current backend state including `voice_state`, also available in `connection.ready` under `status` |
 | `listening.changed` | Microphone listening started or stopped |
-| `voice.state` | Turn state in `state` — idle, listening, hearing, transcribing, waiting, thinking, speaking or interrupted |
+| `voice.state` | Turn state in `state` — idle, listening, hearing, transcribing, waiting, collecting, thinking, speaking or interrupted |
+| `voice.policy` | `action` is WAIT, ACKNOWLEDGE, ASK_FOLLOW_UP, INITIATE or RESPOND |
+| `voice.merged` | `parts` counts recordings combined so far (2 or 3) |
 | `chat.interrupted` | Generation canceled before a visible reply. Clear the pending message. |
 | `voice.recording.started` | VAD began waiting/recording |
 | `voice.recording.completed` | A WAV file was captured |

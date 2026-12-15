@@ -48,7 +48,7 @@ class DuplexTests(unittest.TestCase):
 
         service = ConversationService(
             recorder=record, transcriber=str, responder=respond, speaker=speak,
-            duplex=True, on_result=result, on_reply=None,
+            duplex=True, merge_seconds=.05, on_result=result, on_reply=None,
             on_event=lambda name, payload: events.append((name, payload)),
         )
         service.run_voice_loop()
@@ -190,7 +190,7 @@ class DuplexTests(unittest.TestCase):
 
     def test_short_noise_does_not_signal_barge_in(self):
         from audio.microphone import record_audio
-        for count, expected in ((1, 0), (20, 1)):
+        for count, threshold, expected in ((1, .24, 0), (20, .24, 1), (20, .8, 0)):
             callback = Mock()
             capture = Mock(rate=16000, noise_floor=.001)
             capture.window.return_value.__enter__ = Mock(return_value=capture)
@@ -198,7 +198,7 @@ class DuplexTests(unittest.TestCase):
             capture.read.side_effect = [(np.full((480, 1), level), False)
                                         for level in [.5] * count + [0] * 30]
             with patch("audio.microphone.wav.write"):
-                record_audio(capture=capture, on_speech=callback,
+                record_audio(capture=capture, on_speech=callback, interruption_seconds=threshold,
                              min_record_seconds=.03, end_silence_seconds=.12)
             self.assertEqual(callback.call_count, expected)
 

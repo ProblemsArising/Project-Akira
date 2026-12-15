@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from ai.verification import verifier
 from app.voice_pipeline import VoicePipeline
-from app.turns import Turns, InterruptedTurn, checkpoint, current_job, needs_continuation, missing_favorite
+from app.response_policy import Action, Decision, decide
+from app.turns import Turns, InterruptedTurn, checkpoint, current_job, missing_favorite
 
 from contextlib import nullcontext
 import importlib
@@ -153,6 +154,9 @@ class ConversationService:
         reset_recorder: RecorderControl | None = None,
         capture_session=nullcontext,
         duplex: bool = False,
+        continuation_seconds: float = 4.0,
+        merge_seconds: float = 0.0,
+        backchannels: bool = True,
         speech_enabled: Callable[[], bool] | None = None,
         on_listening_changed: ListeningStateCallback | None = None,
         on_event: ConversationEventCallback | None = None,
@@ -174,6 +178,9 @@ class ConversationService:
         self._reset_recorder = reset_recorder
         self._capture_session = capture_session
         self._duplex = duplex
+        self._continuation_seconds = continuation_seconds
+        self._merge_seconds = merge_seconds
+        self._backchannels = backchannels
         self._turns = Turns(self._emit_event)
         self._on_listening_changed = on_listening_changed
         self._load_conversation_context = load_conversation_context
@@ -247,6 +254,7 @@ class ConversationService:
             sample_rate=settings.audio.sample_rate,
             channels=settings.audio.channels,
             frame_ms=settings.audio.frame_ms,
+            interruption_seconds=settings.audio.interruption_seconds,
             pre_roll_seconds=settings.audio.pre_roll_seconds,
             end_silence_seconds=settings.audio.end_silence_seconds,
             min_record_seconds=settings.audio.min_record_seconds,
@@ -279,6 +287,9 @@ class ConversationService:
             reset_recorder=microphone.reset,
             capture_session=microphone.session,
             duplex=settings.audio.duplex,
+            continuation_seconds=settings.audio.continuation_seconds,
+            merge_seconds=settings.audio.merge_seconds,
+            backchannels=settings.audio.backchannels,
             load_conversation_context=load_short_term_context,
             reset_conversation_context=reset_short_term_context,
             **kwargs,
@@ -287,6 +298,9 @@ class ConversationService:
             microphone.on_speech = service._turns.speech
             microphone.on_onset = service._turns.onset
             microphone.waiting_for_more = lambda: service._turns.state == "waiting"
+            microphone.recent_seconds = lambda: (
+                min(.35, service._merge_seconds) if service._turns.state == "collecting" else 0
+            )
             microphone.reply_active = lambda: service._turns.active is not None
         if settings.stt.partial_transcription:
             microphone.on_partial = lambda text: service._emit_event(
@@ -516,6 +530,12 @@ class ConversationService:
             return self._listening_active
 
     @property
+    def voice_state(self) -> str:
+        if not self.is_listening:
+            return "idle"
+        return self._turns.state if self._duplex else "listening"
+
+    @property
     def stop_requested(self) -> bool:
         """Whether a graceful stop has been requested."""
 
@@ -529,6 +549,7 @@ class ConversationService:
         speak: bool = True,
         source: ConversationSource = "text",
         audio_file: str | None = None,
+        _decision: Decision | None = None,
     ) -> ConversationResult | None:
         """Process one typed or transcribed message.
 
@@ -563,7 +584,10 @@ class ConversationService:
                     self._on_user_text(normalized_text)
 
                 checkpoint()
-                reply = str(self._responder(normalized_text)).strip()
+                if _decision and _decision.reply:
+                    reply = _decision.reply
+                else:
+                    reply = str(self._responder(normalized_text)).strip()
                 checkpoint()
                 if not reply:
                     self._emit_event(
@@ -738,29 +762,16 @@ class ConversationService:
             return None
 
         normalized_text = text.strip()
-        if listening and self._duplex and self._pipeline and needs_continuation(normalized_text):
-            print("Waiting up to 4 seconds for the rest of your sentence.")
-            self._turns.change("waiting")
-            extra = self._pipeline.continuation(self._turns.voiced)
-            if extra and not self.stop_requested:
-                self._turns.voiced.clear()
-                self._turns.change("transcribing")
-                with verifier.priority():
-                    suffix = self._transcriber(extra)
-                if suffix and suffix.strip():
-                    normalized_text = normalized_text.rstrip(" .,?!…") + " " + suffix.strip()
-                    print("Combined transcript:", normalized_text)
-                else:
-                    self._emit_event("voice.transcription.empty", {"audio_file": normalized_audio_file})
-                    return None
-            if not extra and not self.stop_requested and missing_favorite(normalized_text):
-                print("Incomplete favorite skipped. Please repeat the full sentence.")
-                self._turns.change("listening")
-                self._emit_event("voice.transcription.empty", {"audio_file": normalized_audio_file})
+        decision = None
+        if listening and self._duplex and self._pipeline:
+            normalized_text, decision = self._collect_turn(normalized_text, self._pipeline)
+            if self.stop_requested or not normalized_text:
+                event = "cancelled" if self.stop_requested else "empty"
+                self._emit_event(f"voice.transcription.{event}", {"audio_file": normalized_audio_file})
+                if not self.stop_requested:
+                    self._turns.change("listening")
                 return None
-            if self.stop_requested:
-                self._emit_event("voice.transcription.cancelled", {"audio_file": normalized_audio_file})
-                return None
+            self._emit_event("voice.policy", {"action": decision.action.value})
         self._emit_event(
             "voice.transcription.completed",
             {
@@ -774,7 +785,46 @@ class ConversationService:
             speak=True,
             source="voice",
             audio_file=normalized_audio_file,
+            _decision=decision,
         )
+
+    def _collect_turn(self, text: str, pipeline: VoicePipeline) -> tuple[str, Decision]:
+        """Drain the one-slot WAV queue into at most three ordered transcripts."""
+        for index in range(3):
+            decision = decide(text, backchannels=self._backchannels)
+            waiting = decision.action == Action.WAIT
+            grace = self._continuation_seconds if waiting else self._merge_seconds
+            if index == 2 or grace <= 0 or self.stop_requested:
+                break
+            if waiting:
+                self._emit_event("voice.policy", {"action": Action.WAIT.value})
+                self._turns.change("waiting")
+                print(f"Waiting up to {grace:g} seconds for the rest of your sentence.")
+            else:
+                self._turns.change("collecting")
+            extra = pipeline.continuation(self._turns.voiced, grace=grace)
+            if not extra or self.stop_requested:
+                break
+            self._turns.voiced.clear()
+            self._turns.change("transcribing")
+            with verifier.priority():
+                suffix = self._transcriber(extra)
+            if not suffix or not suffix.strip():
+                break
+            if waiting:
+                text = text.rstrip(" .,?!…")
+            elif not text.endswith((".", "!", "?", "…")):
+                text += "."
+            text += " " + suffix.strip()
+            self._emit_event("voice.merged", {"parts": index + 2})
+            print("Combined transcript:", text)
+        if decision.action == Action.WAIT:
+            if missing_favorite(text) or text.lower().strip(" .,…") in {
+                "um", "uh", "hold on", "one second", "let me think", "well", ""
+            }:
+                return "", decision
+            return text, Decision(Action.ASK_FOLLOW_UP, "What were you going to say?")
+        return text, decision
 
     def _notify_listening_changed(self, listening: bool) -> None:
         self._emit_event(

@@ -116,6 +116,10 @@ class STTSettings:
 @dataclass
 class AudioSettings:
     duplex: bool = False
+    continuation_seconds: float = 4.0
+    interruption_seconds: float = 0.24
+    merge_seconds: float = 0.35
+    backchannels: bool = True
     recording_file: str = "input.wav"
     input_device: int | str | None = None
     output_device: int | str | None = None

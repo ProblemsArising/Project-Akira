@@ -68,6 +68,10 @@
   },
   "audio": {
     "duplex": false,
+    "continuation_seconds": 4.0,
+    "interruption_seconds": 0.24,
+    "merge_seconds": 0.35,
+    "backchannels": true,
     "recording_file": "input.wav",
     "input_device": null,
     "output_device": null,

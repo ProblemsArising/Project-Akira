@@ -52,27 +52,46 @@ background noise or input device.
 
 This mode is off by default because microphone input includes sound from
 nearby speakers. There is no echo cancellation. Background speech or sustained
-noise can interrupt a reply. Roughly a quarter second of voice activity
-triggers an interruption. The capture worker holds at most one follow-up.
+noise can interrupt a reply. The default interruption threshold is 0.24 seconds
+of speech. Raise **Speech needed to interrupt** if noise cuts off playback.
 
-The completion check uses English wording and punctuation from the final
-transcript. The **Waiting for more…** prompt appears above the message box.
-An unfinished phrase gets up to four additional seconds to start
-one continuation after the normal silence threshold and transcription.
-The first sound can hold the window open for a short word. An unfinished
-“My favorite color is” is skipped if no answer follows. During duplex
-transcription the input queue retains up to three seconds of the latest
-audio in memory to catch an early continuation. Only an unfinished phrase
-uses this audio. Ordinary replies start listening with fresh microphone frames.
-Rolling older frames out of this buffer is normal. Live dropped-frame warnings
-are limited to one every ten seconds per listening session.
+### Pauses and rapid phrases
+
+After transcription, Akira checks the English wording and punctuation.
+For unfinished phrases, **Waiting for more…** appears above the message box.
+**Unfinished sentence pause** gives you four seconds by default to start a
+continuation. A short word can finish after that deadline. An incomplete
+“My favorite color is” is skipped if you stay silent.
+
+For complete phrases, **Rapid speech pause** adds 0.35 seconds by default
+after transcription. Set it to zero for the fastest replies. Start speaking
+during this pause to add to your request. Up to three recordings form one
+message, in order, with one recording queued at a time. Speech during a
+reply can interrupt it. The usual recording limit applies to each clip.
+
+The microphone retains up to three seconds in memory during transcription
+for unfinished sentences. Rapid merging can use only the most recent
+0.35 seconds or the configured rapid pause, whichever is shorter. Earlier
+words can be lost during slow transcription. Ordinary playback starts with
+fresh microphone frames. Rolling older frames out of the buffer is normal.
+Live dropped-frame warnings are limited to one every ten seconds per session.
+
+### Short voice responses
+
+Try “Are you listening?” for a quick acknowledgment, “Guess what?” for a
+follow-up, or “Pick a topic” to invite Akira to start a conversation. These
+whole-phrase shortcuts use local replies and respect **Speak replies**.
+Disable **Short acknowledgments** to send checks and thanks to the model.
+Longer requests, typed messages and Discord messages use the usual responder.
+Akira does not start conversations on a timer.
+
+Chat and Avatar show the current listening, thinking or speaking state.
+Chat briefly shows **Reply interrupted** even as the next recording starts.
 
 The terminal prints `Speech detected during reply. Interruption requested.`
 when the microphone triggers cancellation. A brief click during playback
 does not reserve the follow-up slot.
 
-A complete question proceeds immediately. Whisper punctuation can affect
-the decision. The usual recording limit applies to the continuation.
 
 OpenAI-compatible streaming requests check cancellation between chunks.
 A native non-streaming request, speech synthesis or RVC conversion already

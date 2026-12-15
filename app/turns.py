@@ -36,7 +36,7 @@ class Turns:
     def begin_capture(self):
         with self.lock:
             self.voiced.clear()
-            if self.active is not None or self.state == "waiting":
+            if self.active is not None or self.state in {"waiting", "collecting"}:
                 return False
             self.change("listening")
             return True
@@ -55,7 +55,7 @@ class Turns:
     def onset(self):
         # A single short word can finish a sentence. Keep barge-in separate.
         with self.lock:
-            if self.state == "waiting":
+            if self.state in {"waiting", "collecting"}:
                 self.voiced.set()
 
     def speech(self):

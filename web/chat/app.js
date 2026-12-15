@@ -313,6 +313,13 @@
     return state.eventTurn;
   }
 
+  let interruptTimer;
+  function restoreVoice(status) {
+    if (status.is_listening && status.voice_state) {
+      handleEvent({ type: "voice.state", data: { state: status.voice_state } });
+    }
+  }
+
   function handleEvent(event) {
     const data = event.data || {};
 
@@ -329,6 +336,7 @@
             data.status.is_listening,
             data.status.is_running,
           );
+          restoreVoice(data.status);
           updateConversation(data.status.conversation_id);
         }
         break;
@@ -338,6 +346,7 @@
 
       case "status.snapshot":
         updateListeningState(data.is_listening, data.is_running);
+        restoreVoice(data);
         updateConversation(data.conversation_id);
         break;
 
@@ -346,7 +355,13 @@
         break;
 
       case "voice.state": {
-        const labels = { waiting: "Waiting for more…", interrupted: "Interrupted",
+        if (data.state === "interrupted") {
+          const notice = document.getElementById("interruptNotice");
+          notice.hidden = false;
+          clearTimeout(interruptTimer);
+          interruptTimer = setTimeout(() => { notice.hidden = true; }, 1800);
+        }
+        const labels = { collecting: "Listening", waiting: "Waiting for more…", interrupted: "Interrupted",
           hearing: "Hearing you", thinking: "Thinking", transcribing: "Transcribing",
           listening: "Listening", speaking: "Speaking", idle: "Ready" };
         if (data.state === "waiting") {
@@ -524,6 +539,7 @@
     try {
       const status = await apiRequest("/api/status");
       updateListeningState(status.is_listening, status.is_running);
+      restoreVoice(status);
       updateConversation(status.conversation_id);
 
       if (status.conversation_id) {
