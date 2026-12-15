@@ -103,5 +103,5 @@ class Followups:
                     return "When should I follow up? Include the topic and a time like tomorrow at 15:00 or in 30 minutes."
                 self.pending = (due, now + 300)
                 return (f"Follow up on this at {label(due)}? Say “confirm follow-up” next. "
-                        "Automatic delivery is still in development.")
+                        "Keep this chat active for delivery.")
         return None

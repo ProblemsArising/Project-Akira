@@ -237,6 +237,9 @@ class BackendRuntime:
                         history_store=self.history,
                     )
 
+                    from app.proactive_delivery import Delivery
+                    Delivery(service).bind(scheduler)
+
                 self._service = service
                 add_listener = getattr(service, "add_event_listener", None)
                 if callable(add_listener):

@@ -42,8 +42,8 @@ Run the deterministic checks with
 ## Phase 2 controls
 
 Open **Settings → Proactive Behavior** and save changes to apply them immediately.
-Fresh installs and upgrades default to off. Phase 4 can queue opportunities.
-Spontaneous generation and chat delivery remain inactive.
+Fresh installs and upgrades default to off. When enabled, the desktop can
+deliver openers in the active saved conversation after a local model reply.
 
 The minimum gaps in minutes are Reserved 60, Relaxed 30, Balanced 15,
 Talkative 5 and Custom 1–1440. Repeating the same trigger requires twice
@@ -83,12 +83,11 @@ permission and Speak replies. Direct chat remains available during suppression.
 
 The desktop backend starts one sleeping worker when proactive behavior is
 enabled. Disabling the feature cancels active work and clears pending items.
-Shutdown keeps pending work for the next session. Phase 4 supplies triggers. Later work connects
-topic selection and presentation.
+Shutdown keeps pending work for the next session. Phase 4 supplies triggers. Phase 5 selects a topic and delivers the message.
 
 ### Integration
 
-- Call scheduler.bind_local with three callbacks. The snapshot callback
+- Call scheduler.bind_local with three callbacks and an optional playback callback. The snapshot callback
   receives Unix time in seconds and returns a Snapshot and BusySignals on
   that same time base. Refresh the revision when conversations change.
   The prompt builder resolves an approved opportunity to a short instruction.
@@ -124,8 +123,8 @@ They use temporary storage, simulated clocks and mock inference.
 ## Phase 4 triggers
 
 The following features require **Settings → Proactive Behavior → Allow proactive
-messages**. The master switch defaults to off. The queue is available for testing.
-Automatic delivery is still in development. Do not rely on this feature for alarms.
+messages**. The master switch defaults to off. Delivery depends on current availability.
+Do not rely on this feature for alarms.
 
 ### Follow-ups
 
@@ -168,3 +167,41 @@ desktop suppresses opportunities. Unsupported platforms skip these sensors.
 - Starts and exits must remain stable for ten seconds. Switching focus
   alone does not qualify. Games take precedence for overlapping lists.
   Activity opportunities expire after 90 seconds and are cleared on restart.
+
+## Phase 5 desktop delivery
+
+Send a normal message first. Akira needs a successful local reply, an active
+saved conversation and a Windows presence reading. The scheduler never starts
+a model. With non-duplex listening active, delivery waits until you stop
+listening. Use Busy mode during calls or recordings. The desktop does not
+detect external calls, recording software or focus mode.
+
+With **Use memories and opinions** on, Akira can use one active favorite or
+supported hobby preference. Her opinions must be manually saved or approved.
+The local prompt labels the speaker and date. Shared events, tentative plans
+and pending suggestions are excluded. Confirmed follow-ups use their original
+request only in the source chat, even when personalization is off. A request
+does not establish that the event happened. The model can still make mistakes.
+
+The selector considers the trigger, personality, recency and the last five
+openers across saved chats. It skips recently used topics and checks generated
+wording for repetition. If nothing fits, Akira stays quiet. Topic IDs live in
+the chat database and are removed with their conversation. Deleting a memory
+does not erase messages already delivered.
+
+Look for **Started by Akira** in Chat and History. The opener is part of
+short-term assistant context and does not run memory extraction. It stays
+local to the desktop and is never forwarded to Discord. Muting either speech
+switch keeps the text. Interrupting playback leaves the complete text visible.
+
+### Quick check
+
+1. Enable proactive messages and follow-ups outside quiet hours, with Busy
+   mode and Do not disturb off. Turn off Speak replies.
+2. After an ordinary local reply, type “Remind me in 1 minute to check the
+   print” and then “Confirm follow-up”. Leave that chat open and stay present.
+3. Expect one silent question. Reload and verify the same single entry in
+   History. Answer it naturally. Check Memory & Opinions for any false save.
+4. After the cooldown, enable both speech switches and duplex listening.
+   Try another topic. Say “stop” during playback and check that speech stops
+   while the text remains. The same trigger needs twice the minimum gap.

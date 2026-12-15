@@ -27,7 +27,7 @@ DEFAULT_HISTORY_FILE = USER_DATA_ROOT / "chat_history.db"
 HISTORY_ENV_VAR = "AKIRA_HISTORY_FILE"
 SCHEMA_VERSION = 1
 
-ConversationSource = Literal["voice", "text"]
+ConversationSource = Literal["voice", "text", "proactive"]
 
 
 def _utc_now() -> str:
@@ -132,6 +132,11 @@ class ChatHistoryStore:
                         ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS proactive_topics (
+                    turn_id INTEGER PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+                    topic TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_turns_conversation_id
                     ON turns(conversation_id, id);
 
@@ -157,6 +162,17 @@ class ChatHistoryStore:
             )
             return int(cursor.lastrowid)
 
+    def recent_openers(self):
+        with self._lock, self._connection() as db:
+            return [tuple(row) for row in db.execute("""
+                SELECT p.topic, t.assistant_text FROM proactive_topics p
+                JOIN turns t ON t.id = p.turn_id ORDER BY p.turn_id DESC LIMIT 5
+            """)]
+
+    def mark_spoken(self, turn_id):
+        with self._lock, self._connection() as db:
+            db.execute("UPDATE turns SET spoken = 1 WHERE id = ?", (turn_id,))
+
     def record_turn(
         self,
         *,
@@ -167,6 +183,7 @@ class ChatHistoryStore:
         audio_file: str | None = None,
         spoken: bool = False,
         title: str | None = None,
+        topic: str | None = None,
     ) -> tuple[int, int]:
         """Persist a completed turn atomically.
 
@@ -177,7 +194,13 @@ class ChatHistoryStore:
 
         normalized_user = str(user_text).strip()
         normalized_assistant = str(assistant_text).strip()
-        if not normalized_user:
+        # Legacy databases constrain source to text/voice. Reserve the empty
+        # user field exclusively for assistant-only turns with a topic.
+        if source == "proactive":
+            if normalized_user or not topic:
+                raise ValueError("An opener requires a topic and no user message")
+            source = "text"
+        elif topic or not normalized_user:
             raise ValueError("user_text cannot be blank")
         if not normalized_assistant:
             raise ValueError("assistant_text cannot be blank")
@@ -228,6 +251,8 @@ class ChatHistoryStore:
                 ),
             )
             turn_id = int(cursor.lastrowid)
+            if topic:
+                connection.execute("INSERT INTO proactive_topics VALUES (?, ?)", (turn_id, topic))
 
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -462,7 +487,7 @@ class ChatHistoryStore:
             conversation_id=int(row["conversation_id"]),
             user_text=str(row["user_text"]),
             assistant_text=str(row["assistant_text"]),
-            source=cast(ConversationSource, str(row["source"])),
+            source=cast(ConversationSource, str(row["source"]) if row["user_text"] else "proactive"),
             audio_file=(str(row["audio_file"]) if row["audio_file"] is not None else None),
             spoken=bool(row["spoken"]),
             created_at=str(row["created_at"]),

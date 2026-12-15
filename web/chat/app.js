@@ -152,7 +152,7 @@
     const isUser = role === "user";
     avatar.textContent = isUser ? "Y" : "A";
     author.textContent = isUser ? "You" : "Akira";
-    sourceLabel.textContent = source === "voice" ? "Voice" : "";
+    sourceLabel.textContent = source === "voice" ? "Voice" : source === "proactive" ? "Started by Akira" : "";
     bubble.textContent = text;
 
     if (pending) {
@@ -439,6 +439,12 @@
         break;
       }
 
+      case "chat.proactive":
+        if (state.conversationId === Number(data.conversation_id)) {
+          createMessage("assistant", data.reply, "proactive");
+        }
+        break;
+
       case "chat.completed": {
         const turn = turnMatches(state.pendingTurn, data)
           ? state.pendingTurn
@@ -475,7 +481,8 @@
       case "conversation.changed":
         updateConversation(data.conversation_id);
         clearMessages();
-        setActivity("New conversation");
+        if (data.resumed) loadConversation(data.conversation_id);
+        setActivity(data.resumed ? "Ready" : "New conversation");
         break;
 
       case "history.error":
@@ -559,13 +566,14 @@
       const turns = await apiRequest(
         `/api/conversations/${encodeURIComponent(conversationId)}`,
       );
+      if (state.conversationId !== Number(conversationId)) return;
       if (!Array.isArray(turns) || turns.length === 0) {
         return;
       }
 
       clearMessages();
       for (const turn of turns) {
-        createMessage("user", turn.user_text, turn.source);
+        if (turn.source !== "proactive") createMessage("user", turn.user_text, turn.source);
         createMessage("assistant", turn.assistant_text, turn.source);
       }
     } catch (error) {

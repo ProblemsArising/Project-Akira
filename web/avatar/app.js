@@ -352,6 +352,7 @@ function handleEvent(event) {
     case "chat.started":
       setStage("thinking");
       break;
+    case "chat.proactive_playback":
     case "chat.reply_ready":
       setStage(data.will_speak ? "speaking" : "idle");
       if (!state.output.embedded) {
@@ -393,6 +394,7 @@ function handleEvent(event) {
       if (audioVisemePlayer) audioVisemePlayer.stop();
       break;
 
+    case "chat.proactive_finished":
     case "chat.completed":
       if (embeddedRenderer) embeddedRenderer.setSpeaking(false);
       if (bodyPosePlayer) bodyPosePlayer.complete();

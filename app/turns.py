@@ -109,11 +109,11 @@ class Turns:
                 self.change("interrupted")
 
     @contextmanager
-    def job(self, enabled):
+    def job(self, enabled, event=None):
         if not enabled:
             yield
             return
-        event = Event()
+        event = event if event is not None else Event()
         token = current_job.set(event)
         try:
             with self.lock:
