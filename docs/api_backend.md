@@ -17,7 +17,7 @@ python server.py
 The server binds to `127.0.0.1:8000` by default, so it is accessible only from
 the same computer.
 
-Interactive API documentation is available at the following addresses. The v0.7.1 API reports `0.7.1`. Older installers may display a legacy API label. Check `BUILD_INFO.json` in the application directory for the packaged version.
+Interactive API documentation is available at the following addresses. The v0.8.0 API reports `0.8.0`. Older installers may display a legacy API label. Check `BUILD_INFO.json` in the application directory for the packaged version.
 
 - `http://127.0.0.1:8000/docs`
 - `http://127.0.0.1:8000/redoc`

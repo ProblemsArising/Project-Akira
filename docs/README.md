@@ -59,6 +59,7 @@ For browser testing, run `python server.py` and open `http://127.0.0.1:8000`. Th
 
 ## Release notes
 
+- [Project Akira v0.8.0 — Natural Conversation](release_0.8.0.md)
 - [Project Akira v0.7.1 — Live Model Verification](release_0.7.1.md)
 - [Project Akira v0.7.0 — Companion Core](release_0.7.0.md)
 - [Project Akira v0.6.0 — Built-in Voice Conversion](release_0.6.0.md)

@@ -7,7 +7,7 @@
 #define AppSource AddBackslash(SourcePath) + "..\dist\ProjectAkira"
 
 #ifndef AppVersion
-  #define AppVersion "0.7.1"
+  #define AppVersion "0.8.0"
 #endif
 
 [Setup]

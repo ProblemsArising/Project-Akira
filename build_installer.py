@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -17,7 +19,7 @@ APP_OUTPUT_DIR = ROOT / "dist" / "ProjectAkira"
 APP_EXECUTABLE = APP_OUTPUT_DIR / "ProjectAkira.exe"
 INSTALLER_SCRIPT = ROOT / "installer" / "ProjectAkira.iss"
 INSTALLER_OUTPUT_DIR = ROOT / "dist" / "installer"
-DEFAULT_VERSION = os.environ.get("AKIRA_VERSION", "0.7.1")
+DEFAULT_VERSION = os.environ.get("AKIRA_VERSION", "0.8.0")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -135,7 +137,7 @@ def find_inno_compiler(
     )
 
 
-def verify_application_build() -> None:
+def verify_application_build(version: str = DEFAULT_VERSION) -> None:
     if not APP_EXECUTABLE.is_file():
         raise FileNotFoundError(
             f"{APP_EXECUTABLE} does not exist. Run without --skip-app-build "
@@ -146,6 +148,25 @@ def verify_application_build() -> None:
             f"{APP_OUTPUT_DIR / 'BUILD_INFO.json'} is missing. Rebuild Project Akira "
             "before compiling the installer."
         )
+
+    info = json.loads((APP_OUTPUT_DIR / "BUILD_INFO.json").read_text(encoding="utf-8"))
+    if info.get("version") != version:
+        raise ValueError(f"Rebuild the application for installer version {version}.")
+    if not any(model.is_file() and model.stat().st_size
+               for model in APP_OUTPUT_DIR.rglob("faster_whisper/assets/silero*.onnx")):
+        raise FileNotFoundError("Silero VAD model missing. Rebuild with Faster-Whisper installed.")
+
+
+def write_checksum(installer: Path) -> str:
+    digest = hashlib.sha256()
+    with installer.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    value = digest.hexdigest()
+    installer.with_suffix(".exe.sha256").write_text(
+        f"{value}  {installer.name}\n", encoding="utf-8"
+    )
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -176,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
             application_command.append("--no-clean")
         run(application_command)
 
-    verify_application_build()
+    verify_application_build(version)
     compiler = find_inno_compiler(arguments.iscc)
     INSTALLER_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -201,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     size = installer.stat().st_size / (1024 ** 2)
     print(f"\nInstaller complete: {installer}")
     print(f"Installer size: {size:.1f} MiB")
+    print(f"SHA256: {write_checksum(installer)}")
     return 0
 
 
