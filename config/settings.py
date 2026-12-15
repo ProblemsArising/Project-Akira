@@ -238,6 +238,29 @@ class MemorySettings:
     embedding_port: int = 1234
 
 
+PROACTIVE_GAPS = {"reserved": 60, "relaxed": 30, "balanced": 15, "talkative": 5}
+
+
+@dataclass
+class ProactiveSettings:
+    enabled: bool = False
+    frequency: str = "balanced"
+    custom_minutes: int = 15
+    dnd: bool = False
+    snooze_until: int = 0
+    manual_busy: bool = False
+    quiet_hours: bool = True
+    quiet_start: str = "22:00"
+    quiet_end: str = "08:00"
+    idle: bool = True
+    greetings: bool = True
+    followups: bool = True
+    memory: bool = True
+    applications: bool = False
+    games: bool = False
+    speech: bool = True
+
+
 @dataclass
 class AppSettings:
     """All user-configurable Project Akira settings."""
@@ -251,6 +274,7 @@ class AppSettings:
     tts: TTSSettings = field(default_factory=TTSSettings)
     rvc: RVCSettings = field(default_factory=RVCSettings)
     avatar: AvatarSettings = field(default_factory=AvatarSettings)
+    proactive: ProactiveSettings = field(default_factory=ProactiveSettings)
     memory: MemorySettings = field(default_factory=MemorySettings)
 
     def to_dict(self) -> dict[str, Any]:
@@ -370,6 +394,7 @@ def _from_dict(data: Any) -> AppSettings:
         tts=_dataclass_from_mapping(TTSSettings, data.get("tts")),
         rvc=_dataclass_from_mapping(RVCSettings, data.get("rvc")),
         avatar=_dataclass_from_mapping(AvatarSettings, data.get("avatar")),
+        proactive=_dataclass_from_mapping(ProactiveSettings, data.get("proactive")),
         memory=_dataclass_from_mapping(MemorySettings, data.get("memory")),
     )
 
