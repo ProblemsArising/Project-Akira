@@ -586,7 +586,8 @@ class ConversationService:
             return None
 
         if self._desktop_controls:
-            proactive_controls.controls.engage()
+            from app.proactive_scheduler import scheduler
+            scheduler.engage()
         with self._turn_lock, self._turns.job(self._duplex and self.is_listening):
             if source == "voice" and self._duplex and self._pipeline:
                 if self.stop_requested:

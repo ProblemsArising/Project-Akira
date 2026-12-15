@@ -92,6 +92,7 @@ from app.voice_models import (
 from app.discord_api import register_discord_routes
 from app.discord_settings import get_discord_settings_controller
 from app.proactive_controls import controls
+from app.proactive_scheduler import scheduler
 from config.settings import get_settings, reset_settings, update_settings
 from config.settings_validation import SettingsValidationError, validate_settings_changes
 
@@ -1062,6 +1063,7 @@ def create_app(
             get_discord_settings_controller() if runtime is None else None
         )
         application.state.runtime = backend_runtime
+        scheduler.configure(getattr(getattr(get_settings(), "proactive", None), "enabled", False))
         if discord_controller is not None:
             application.state.discord_controller = discord_controller
             discord_controller.start_if_enabled()
@@ -1070,6 +1072,7 @@ def create_app(
         finally:
             if discord_controller is not None:
                 discord_controller.shutdown()
+            scheduler.stop()
             backend_runtime.shutdown()
 
             # Close the process-wide LLM, then catch any additional managed
@@ -3033,6 +3036,7 @@ def create_app(
                 updated = update_settings(normalized)
                 if "proactive" in normalized or "tts" in normalized:
                     controls.invalidate()
+                    scheduler.configure(updated.proactive.enabled)
         except Exception:
             if startup_requested:
                 try:
@@ -3102,6 +3106,7 @@ def create_app(
         try:
             with controls.lock:
                 defaults = reset_settings()
+                scheduler.configure(False)
                 controls.invalidate()
             from ai.verification import verifier
             verifier.invalidate()

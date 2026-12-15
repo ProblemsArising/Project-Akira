@@ -433,6 +433,7 @@ class LocalLLM:
                     last_had_reasoning = bool(reasoning)
 
                     if reply:
+                        self._answered_locally = True
                         self.messages.append(
                             {"role": "assistant", "content": reply}
                         )
@@ -653,3 +654,65 @@ def invalidate_default_llm() -> bool:
         previous.close()
         return True
     return False
+
+
+def generate_opener(prompt: str, cancel) -> str | None:
+    """Use an already active local chat model without changing its chat or preview."""
+    if cancel.is_set() or not prompt.strip() or len(prompt) > 4096:
+        return None
+    with _DEFAULT_LOCK:
+        backend = _DEFAULT_LLM
+    if not isinstance(backend, LocalLLM) or not backend._owns_client:
+        return None
+    if not backend._lock.acquire(blocking=False):
+        return None
+    try:
+        if not getattr(backend, "_answered_locally", False):
+            return None
+        endpoint = Endpoint.from_chat(backend.llm_settings)
+        if endpoint is None:
+            return None
+        persona = backend.messages[0]["content"]
+    finally:
+        backend._lock.release()
+    if cancel.is_set():
+        return None
+    # An isolated transport can be closed without touching the foreground client.
+    import json
+    import httpx
+    host = "[::1]" if endpoint.host == "::1" else endpoint.host
+    url = f"http://{host}:{endpoint.port}/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {endpoint.key}"} if endpoint.key else {}
+    payload = {
+        "model": endpoint.model, "stream": True, "max_tokens": 96,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "system", "content": persona},
+                     {"role": "user", "content": prompt}],
+    }
+    parts = []
+    finished = False
+    with httpx.stream("POST", url, json=payload, headers=headers, trust_env=False,
+                      follow_redirects=False, timeout=8) as response:
+        response.raise_for_status()
+        for line in response.iter_lines():
+            if cancel.is_set():
+                return None
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            choices = json.loads(data)["choices"]
+            if not choices:
+                continue
+            choice = choices[0]
+            content = choice["delta"].get("content")
+            if content:
+                parts.append(content)
+            if choice.get("finish_reason"):
+                finished = choice["finish_reason"] == "stop"
+                break
+    with _DEFAULT_LOCK:
+        if not finished or cancel.is_set() or backend is not _DEFAULT_LLM:
+            return None
+    return "".join(parts).strip() or None
