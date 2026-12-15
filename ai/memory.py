@@ -348,6 +348,19 @@ def _store_exists(db: sqlite3.Connection) -> bool:
     ).fetchone() is not None
 
 
+def opener_facts() -> list[dict[str, Any]]:
+    """Read only recent eligible categories, never raw conversation turns."""
+    with _memory_db() as db:
+        return [json.loads(row[0]) for row in db.execute("""
+            SELECT record FROM facts
+            WHERE json_extract(record, '$.status') = 'active'
+              AND (json_extract(record, '$.category') IN ('user_preference', 'akira_opinion')
+                   OR (json_extract(record, '$.category') = 'user_fact'
+                       AND json_extract(record, '$.text') LIKE 'My favo%'))
+            ORDER BY json_extract(record, '$.last_seen') DESC, id DESC LIMIT 64
+        """)]
+
+
 def load_memory() -> dict[str, Any]:
     with _memory_db() as db:
         memory = json.loads(db.execute("SELECT record FROM memory_metadata").fetchone()[0])

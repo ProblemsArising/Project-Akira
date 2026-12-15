@@ -141,9 +141,15 @@
 
     for (const turn of turns) {
       const fragment = elements.turnTemplate.content.cloneNode(true);
-      fragment.querySelector(".user-bubble").textContent = turn.user_text;
+      if (turn.source === "proactive") {
+        const header = fragment.querySelector(".assistant-message .message-header");
+        header.append(fragment.querySelector(".message-source"), fragment.querySelector("time"));
+        fragment.querySelector(".user-message").remove();
+      } else {
+        fragment.querySelector(".user-bubble").textContent = turn.user_text;
+      }
       fragment.querySelector(".assistant-bubble").textContent = turn.assistant_text;
-      fragment.querySelector(".message-source").textContent = turn.source === "voice" ? "Voice" : "Text";
+      fragment.querySelector(".message-source").textContent = turn.source === "proactive" ? "Started by Akira" : turn.source === "voice" ? "Voice" : "Text";
       fragment.querySelector(".spoken-state").textContent = turn.spoken ? "Spoken" : "Text only";
       const time = fragment.querySelector("time");
       time.textContent = fullDate(turn.created_at);
@@ -315,8 +321,11 @@
       } else if (event.type === "status.snapshot" || event.type === "conversation.changed") {
         state.activeId = data.conversation_id;
         renderConversationList();
-      } else if (["chat.completed", "history.conversation_renamed", "history.conversation_deleted"].includes(event.type)) {
+      } else if (["chat.proactive", "chat.proactive_finished", "chat.completed", "history.conversation_renamed", "history.conversation_deleted"].includes(event.type)) {
         loadConversations();
+        if (data.conversation_id && data.conversation_id === state.selectedId) {
+          selectConversation(state.selectedId);
+        }
       } else if (event.type === "system.shutdown") {
         setConnection(false, "Server stopped");
       }

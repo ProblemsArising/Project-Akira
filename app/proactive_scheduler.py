@@ -37,20 +37,20 @@ class Scheduler:
         self.monitor = None
         self.next_sample = 0
 
-    def bind_local(self, snapshot, build_prompt, publish):
+    def bind_local(self, snapshot, build_prompt, publish, after=None):
         """Connect the topic and delivery adapters without starting an LLM."""
         def generate(item, cancel):
             from ai.llm import generate_opener
             prompt = build_prompt(item)
             return generate_opener(prompt, cancel) if prompt else None
 
-        self.bind(snapshot, generate, publish)
+        self.bind(snapshot, generate, publish, after)
 
-    def bind(self, snapshot, generate, publish):
+    def bind(self, snapshot, generate, publish, after=None):
         """Snapshot returns (Snapshot, BusySignals). Generation must honor cancel."""
         with self.condition:
             self.policy.invalidate()
-            self.adapters = snapshot, generate, publish
+            self.adapters = snapshot, generate, publish, after
             self.condition.notify_all()
 
     def _pause(self):
@@ -254,7 +254,7 @@ class Scheduler:
                 return
             if not items or not self.enabled or self.failed or not self.adapters:
                 return
-            snapshot, generate, publish = self.adapters
+            snapshot, generate, publish, after = self.adapters
             state, signals = snapshot(now)
             results = self.policy.evaluate(items, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone())
             winner = None
@@ -270,6 +270,7 @@ class Scheduler:
                 return
             self.running_key = winner.candidate.key
             cancel = self.policy.cancel
+        playback = None
         try:
             with self.arbiter.reserve_proactive(cancel) as granted:
                 if not granted:
@@ -285,11 +286,17 @@ class Scheduler:
                     now = self.clock()
                     state, signals = snapshot(now)
                     if self.policy.deliver(winner, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone(), reply, publish):
+                        playback = self.policy.cancel
                         self._save()
+            if playback is not None and after:
+                try:
+                    after(playback)
+                except Exception:
+                    logging.warning("Proactive playback skipped.")
         finally:
             with self.condition:
                 self.running_key = None
-                if cancel.is_set() and self.policy.cancel is cancel:
+                if self.policy.cancel in (cancel, playback) and self.policy.cancel.is_set():
                     self.policy.invalidate()
 
 

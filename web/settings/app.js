@@ -2,7 +2,7 @@
   "use strict";
 
   const SECTION_META = {
-    proactive: { label: "Proactive Behavior", description: "Choose when Akira may start a conversation. Triggers can be queued. Automatic delivery is still in development. Direct chat remains available." },
+    proactive: { label: "Proactive Behavior", description: "Choose when Akira may start a conversation. Send a message to warm up the local model first. Direct chat remains available." },
     general: { label: "General", description: "Desktop behavior and window preferences." },
     llm: { label: "AI model", description: "Connection and generation behavior for the language model." },
     personality: { label: "Personality", description: "Legacy overrides. Use the Personality editor for presets." },
