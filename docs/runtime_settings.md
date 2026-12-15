@@ -133,4 +133,4 @@ See [memory and prompt preview](memory.md) for migration, filtering, review and 
 
 ## Proactive behavior
 
-See [Phase 2 controls](proactive_policy.md#phase-2-controls) for permissions, local quiet hours, snooze commands and frequency presets. Automatic initiation is still in development.
+See [Phase 2 controls](proactive_policy.md#phase-2-controls) for permissions, local quiet hours, snooze commands and frequency presets. See [follow-ups and Windows activity](proactive_policy.md#phase-4-triggers) for trigger setup. Automatic delivery is still in development.

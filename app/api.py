@@ -1690,6 +1690,7 @@ def create_app(
         if not deleted:
             raise HTTPException(status_code=404, detail="Conversation not found.")
 
+        scheduler.forget_conversation(conversation_id)
         detached = active_runtime.detach_deleted_conversation(conversation_id)
         active_runtime.events.publish(
             "history.conversation_deleted",

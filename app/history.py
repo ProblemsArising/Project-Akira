@@ -330,6 +330,15 @@ class ChatHistoryStore:
 
         return None if row is None else self._summary_from_row(row)
 
+    def get_turn(self, conversation_id: int, turn_id: int) -> HistoryTurn | None:
+        """Resolve a scheduled source only inside its original conversation."""
+        with self._lock, self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM turns WHERE conversation_id = ? AND id = ?",
+                (conversation_id, turn_id),
+            ).fetchone()
+        return self._turn_from_row(row) if row else None
+
     def get_turns(
         self,
         conversation_id: int,

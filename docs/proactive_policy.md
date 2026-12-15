@@ -42,8 +42,8 @@ Run the deterministic checks with
 ## Phase 2 controls
 
 Open **Settings → Proactive Behavior** and save changes to apply them immediately.
-Fresh installs and upgrades default to off. This phase adds controls and policy
-checks only. No spontaneous generation, activity collection or scheduler runs.
+Fresh installs and upgrades default to off. Phase 4 can queue opportunities.
+Spontaneous generation and chat delivery remain inactive.
 
 The minimum gaps in minutes are Reserved 60, Relaxed 30, Balanced 15,
 Talkative 5 and Custom 1–1440. Repeating the same trigger requires twice
@@ -83,8 +83,7 @@ permission and Speak replies. Direct chat remains available during suppression.
 
 The desktop backend starts one sleeping worker when proactive behavior is
 enabled. Disabling the feature cancels active work and clears pending items.
-Shutdown keeps pending work for the next session. No source of spontaneous
-messages is active yet. Phase 4 supplies triggers and later work connects
+Shutdown keeps pending work for the next session. Phase 4 supplies triggers. Later work connects
 topic selection and presentation.
 
 ### Integration
@@ -121,3 +120,51 @@ cooldowns. Direct chat stays available.
 
 Run the offline tests with `python -m unittest discover -s tests -p "test_proactive*.py" -v`.
 They use temporary storage, simulated clocks and mock inference.
+
+## Phase 4 triggers
+
+The following features require **Settings → Proactive Behavior → Allow proactive
+messages**. The master switch defaults to off. The queue is available for testing.
+Automatic delivery is still in development. Do not rely on this feature for alarms.
+
+### Follow-ups
+
+Enable **Follow-ups** and use desktop text or voice in a saved conversation.
+
+1. Say “Remind me in 20 minutes to check the print” or type “Follow up on
+   my exam tomorrow at 15:00”. Use numeric minutes, hours or days, or today
+   or tomorrow with a local 24-hour time. Ambiguous clock changes require a
+   different time.
+2. Check the proposed date and time. Say “Confirm follow-up” as your next
+   turn within five minutes and before the due time. Another message dismisses
+   the proposal. Mentioning a plan alone never schedules it.
+3. Say “List follow-ups” in the same conversation. Use the displayed ID in
+   “Snooze follow-up 3 in 20 minutes”, “Complete follow-up 3” or “Cancel
+   follow-up 3”. Completion and cancellation remove the entry.
+
+A confirmed entry references the source conversation and turn. Its text
+remains in chat history. Entries expire 24 hours after their due time.
+Deleting the conversation through History removes its queued follow-ups.
+Disabling follow-ups or the master switch clears pending reminders.
+
+### Windows activity
+
+The scheduler samples local activity every five seconds when applicable.
+It skips collection during DND, snooze, quiet hours, manual busy mode or
+an unanswered proactive message. Input timing provides a rough presence
+estimate without inspecting what you typed. A locked or inaccessible
+desktop suppresses opportunities. Unsupported platforms skip these sensors.
+
+- One idle opportunity can occur after two minutes without desktop input.
+  Five minutes marks the user away. A greeting requires 15 seconds back
+  after absence. Speaking first clears pending greetings.
+- Enable **Application activity** or **Game activity** and list exact
+  executable names, one per line, under the matching permission. Empty
+  lists collect no process signals. A transient Windows process snapshot
+  is filtered locally. Only matches are retained in memory. Queue keys
+  use a truncated hash of the executable name. The settings file stores
+  the names you entered. No window titles, screenshots or game content
+  are read.
+- Starts and exits must remain stable for ten seconds. Switching focus
+  alone does not qualify. Games take precedence for overlapping lists.
+  Activity opportunities expire after 90 seconds and are cleared on restart.
