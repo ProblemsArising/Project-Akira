@@ -38,6 +38,19 @@ class PartialTests(unittest.TestCase):
         self.assertEqual(self.text, ["hello"])
 
     @patch("audio.partial.decode")
+    def test_one_private_check_without_display_previews(self, infer):
+        infer.return_value = "wait a second"
+        self.preview.publish = None
+        confirm = Mock()
+        self.preview.update(self.frames, 16000, .7, 0, confirm=confirm)
+        self.preview.pending.result(timeout=2)
+        self.preview.update(self.frames, 16000, .8, 0, confirm=confirm)
+        self.preview.update(self.frames, 16000, 4, 0, confirm=confirm)
+        confirm.assert_called_once_with("wait a second")
+        self.assertEqual(infer.call_count, 1)
+        self.assertFalse(self.text)
+
+    @patch("audio.partial.decode")
     def test_no_backlog_or_late_results(self, infer):
         ready, release = threading.Event(), threading.Event()
 

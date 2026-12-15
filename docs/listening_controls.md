@@ -51,9 +51,17 @@ background noise or input device.
    Say “blue” promptly. Look for a single combined request.
 
 This mode is off by default because microphone input includes sound from
-nearby speakers. There is no echo cancellation. Background speech or sustained
-noise can interrupt a reply. The default interruption threshold is 0.24 seconds
-of speech. Raise **Speech needed to interrupt** if noise cuts off playback.
+nearby speakers. There is no echo cancellation. **Speech needed to interrupt**
+defaults to 0.24 seconds. Reaching that threshold starts a speech check.
+Playback continues until Whisper recognizes words. Empty results, punctuation
+and common noise captions such as “[coughing]” are ignored.
+
+During a reply, one quick local Whisper check can run after about 0.65 seconds
+of sustained input, even with visible previews disabled. A multiword result
+can interrupt early. Short commands such as “stop” may need the final pass
+after **Stop after silence**. Try 0.5 seconds for a faster response.
+Background conversations or noise that Whisper mistakes for words can still
+interrupt. An early interruption cannot be undone by a later empty result.
 
 ### Pauses and rapid phrases
 

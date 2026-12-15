@@ -63,6 +63,51 @@ class DuplexTests(unittest.TestCase):
         self.assertFalse(any(name == "chat.failed" for name, data in events))
         return results
 
+    def test_noise_during_playback_leaves_room_for_real_interruption(self):
+        playing = threading.Event()
+        clips = iter(["story", "cough", "empty", "punctuation", "command"])
+        transcribe = Mock(side_effect=["Tell a story", "[coughing]", "", "...", "Stop"])
+        respond = Mock(return_value="Reply")
+
+        def record():
+            clip = next(clips, None)
+            if clip is None:
+                service._stop_event.wait(2)
+            elif clip != "story":
+                self.assertTrue(playing.wait(2))
+                self.assertFalse(service._turns.active.is_set())
+                service._voice_activity()
+                self.assertFalse(service._turns.active.is_set())
+            return clip
+
+        def speak(text):
+            if not playing.is_set():
+                playing.set()
+                self.assertTrue(current_job.get().wait(2))
+                checkpoint()
+
+        service = ConversationService(
+            recorder=record, transcriber=transcribe, responder=respond, speaker=speak,
+            duplex=True, on_reply=None,
+            on_result=lambda result: service.request_stop() if result.user_text == "Stop" else None,
+        )
+        service.run_voice_loop()
+        self.assertEqual(transcribe.call_count, 5)
+        self.assertEqual([call.args[0] for call in respond.call_args_list], ["Tell a story", "Stop"])
+
+    def test_early_confirmation_is_scoped_to_original_reply(self):
+        service = ConversationService(recorder=Mock(), transcriber=Mock(),
+                                      responder=Mock(), speaker=Mock(), duplex=True)
+        with service._turns.job(True):
+            service._voice_activity()
+            service._confirm_speech("[clears throat]")
+            self.assertFalse(current_job.get().is_set())
+            service._confirm_speech("Wait a minute")
+            self.assertTrue(current_job.get().is_set())
+        with service._turns.job(True):
+            service._confirm_speech("Old words")
+            self.assertFalse(current_job.get().is_set())
+
     def test_capture_during_generation(self):
         self.assertEqual(len(self.exercise_overlap("thinking")), 1)
 

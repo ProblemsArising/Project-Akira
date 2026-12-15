@@ -85,7 +85,7 @@ Save microphone settings and restart Akira before testing.
 | Setting | Default | Accepted values |
 | --- | --- | --- |
 | `audio.continuation_seconds` | 4 | 0.5–12 seconds to start finishing a thought |
-| `audio.interruption_seconds` | 0.24 | 0.08–2 seconds of speech to interrupt |
+| `audio.interruption_seconds` | 0.24 | 0.08–2 seconds of activity before checking for recognized speech |
 | `audio.merge_seconds` | 0.35 | 0–2 seconds to add another phrase, zero disables rapid merging |
 | `audio.backchannels` | true | Enable or disable brief local acknowledgments |
 

@@ -160,6 +160,7 @@ def record_audio(
     capture: ContinuousCapture | None = None,
     previews: PartialTranscripts | None = None,
     on_speech=None,
+    confirm_speech=None,
     on_onset=None,
     continuation=False,
     recent_seconds=0,
@@ -294,7 +295,9 @@ def record_audio(
             recording_duration = now - speech_start_time
             silence_duration = now - last_speech_time
             if previews and recording_duration < max_record_seconds:
-                previews.update(recorded_frames, stream_sample_rate, recording_duration, silence_duration)
+                checking = notified and confirm_speech and reply_active and reply_active()
+                previews.update(recorded_frames, stream_sample_rate, recording_duration,
+                                silence_duration, confirm=confirm_speech if checking else None)
 
             if (
                 recording_duration >= min_record_seconds
@@ -375,6 +378,7 @@ class MicrophoneRecorder:
         self._capture = None
         self.on_partial = None
         self.on_speech = None
+        self.confirm_speech = None
         self.on_onset = None
         self.recent_seconds = None
         self.waiting_for_more = None
@@ -397,7 +401,7 @@ class MicrophoneRecorder:
         )
         self._capture = capture
         try:
-            if self.on_partial:
+            if self.on_partial or self.confirm_speech:
                 self._previews = PartialTranscripts(self.on_partial, self._stop_event)
             yield
         finally:
@@ -426,6 +430,7 @@ class MicrophoneRecorder:
             capture=self._capture,
             previews=self._previews,
             on_speech=self.on_speech,
+            confirm_speech=self.confirm_speech,
             on_onset=self.on_onset,
             recent_seconds=self.recent_seconds() if self.recent_seconds else 0,
             continuation=bool(self.waiting_for_more and self.waiting_for_more()),

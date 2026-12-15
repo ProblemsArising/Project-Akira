@@ -268,8 +268,12 @@ def _dataclass_from_mapping(cls: type[T], value: Any) -> T:
     if not isinstance(value, Mapping):
         return cls()
 
-    valid_names = {field.name for field in fields(cls)}
-    filtered = {key: item for key, item in value.items() if key in valid_names}
+    defaults = {field.name: field.default for field in fields(cls)}
+    # Whole numbers in JSON must not turn decimal settings into integer fields.
+    filtered = {
+        key: float(item) if type(item) is int and isinstance(defaults[key], float) else item
+        for key, item in value.items() if key in defaults
+    }
 
     try:
         return cls(**filtered)

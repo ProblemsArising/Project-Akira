@@ -5,6 +5,15 @@ from contextvars import ContextVar
 from threading import Event, RLock
 
 
+def has_words(text: str) -> bool:
+    """Ignore punctuation and common nonverbal Whisper captions."""
+    words = re.sub(r"[^\w]+", " ", text.casefold()).strip()
+    return any(char.isalnum() for char in words) and words not in {
+        "cough", "coughs", "coughing", "clears throat", "throat clearing",
+        "sneeze", "sneezing", "breathing", "noise", "silence", "music", "laughter",
+    }
+
+
 class InterruptedTurn(Exception):
     """A newer utterance superseded this job."""
 
