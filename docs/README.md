@@ -19,6 +19,7 @@ For browser testing, run `python server.py` and open `http://127.0.0.1:8000`. Th
 - [Settings page](settings_page.md)
 - [Application settings](settings.md)
 - [Desktop voice diagnostics](voice_diagnostics.md)
+- [Proactive conversation policy (development)](proactive_policy.md)
 - [Runtime configuration](runtime_settings.md)
 - [Desktop launcher](desktop_launcher.md)
 - [System tray](system_tray.md)
