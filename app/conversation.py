@@ -16,7 +16,7 @@ from __future__ import annotations
 from ai.verification import verifier
 from app.voice_pipeline import VoicePipeline
 from app.response_policy import Action, Decision, decide
-from app.turns import Turns, InterruptedTurn, checkpoint, current_job, has_words, missing_favorite
+from app.turns import Turns, InterruptedTurn, checkpoint, current_job, has_words, interruption_intent, missing_favorite
 
 from contextlib import nullcontext
 import importlib
@@ -196,6 +196,7 @@ class ConversationService:
         self._listening_active = False
         self._listener_thread: threading.Thread | None = None
         self._pipeline: VoicePipeline | None = None
+        self._sustained = False
         self._candidate_job: threading.Event | None = None
         self._confirmed_text: str | None = None
 
@@ -299,6 +300,7 @@ class ConversationService:
         if settings.audio.duplex:
             microphone.on_speech = service._voice_activity
             microphone.confirm_speech = service._confirm_speech
+            microphone.on_sustained = service._sustained_speech
             microphone.on_onset = service._turns.onset
             microphone.waiting_for_more = lambda: service._turns.state == "waiting"
             microphone.recent_seconds = lambda: (
@@ -728,16 +730,23 @@ class ConversationService:
             if self._candidate_job is None:
                 self._turns.speech()
 
-    def _confirm_speech(self, text: str) -> None:
+    def _sustained_speech(self) -> None:
+        self._sustained = True
+
+    def _confirm_speech(self, text: str) -> bool:
+        if not interruption_intent(text, sustained=self._sustained):
+            return False
         with self._turns.lock:
             if (self._candidate_job is not None and self._candidate_job is self._turns.active
-                    and not self.stop_requested and has_words(text)):
+                    and not self.stop_requested):
                 self._turns.speech()
+        return True
 
     def _record_voice(self) -> str | None:
         if not self._duplex or self._turns.begin_capture():
             self._emit_event("voice.recording.started", {})
         self._candidate_job = None
+        self._sustained = False
         audio_file = self._recorder()
         if not audio_file:
             if self._turns.active is None:
@@ -745,16 +754,16 @@ class ConversationService:
             return None
 
         verifier.invalidate()
-        if self._candidate_job is not None and not self._candidate_job.is_set():
+        if self._candidate_job is not None:
             # The consumer may still be playing audio. Resolve short utterances
             # here so an empty recording never blocks the one-slot WAV queue.
             if self.stop_requested:
                 return None
             with verifier.priority():
                 text = self._transcriber(audio_file)
-            if not text or not has_words(text) or self.stop_requested:
+            # Check the final transcript even after an early interruption.
+            if not text or self.stop_requested or not self._confirm_speech(text):
                 return None
-            self._confirm_speech(text)
             self._confirmed_text = text
         return audio_file
 

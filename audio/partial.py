@@ -47,11 +47,8 @@ class PartialTranscripts:
                 text = self.pending.result().strip()
                 self.pending = None
                 if text and text != self.previous and not self.stop.is_set():
-                    # A single guessed word on a short clip is weak evidence.
-                    # Short commands still get the full pass at end of speech.
-                    if confirm and len(text.split()) >= 2:
-                        confirm(text)
-                    if self.publish:
+                    accepted = not confirm or confirm(text)
+                    if self.publish and accepted:
                         self.publish(text)
                     self.previous = text
             check = confirm and not self.checked and duration >= .65

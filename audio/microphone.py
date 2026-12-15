@@ -161,6 +161,7 @@ def record_audio(
     previews: PartialTranscripts | None = None,
     on_speech=None,
     confirm_speech=None,
+    on_sustained=None,
     on_onset=None,
     continuation=False,
     recent_seconds=0,
@@ -207,6 +208,7 @@ def record_audio(
     speech_started = False
     voiced_frames = 0
     notified = False
+    voiced_samples = 0
     speech_start_time = None
     last_speech_time = None
 
@@ -285,11 +287,15 @@ def record_audio(
             if volume >= end_threshold:
                 last_speech_time = now
                 voiced_frames += 1
+                voiced_samples += len(frame)
             else:
                 voiced_frames = max(0, voiced_frames - 1)
             if on_speech and not notified and voiced_frames * frame_size >= interruption_seconds * stream_sample_rate:
                 notified = True
                 on_speech()
+            if notified and on_sustained and voiced_samples >= 1.2 * stream_sample_rate:
+                on_sustained()
+                on_sustained = None
 
             # These values are guaranteed to be populated once speech starts.
             recording_duration = now - speech_start_time
@@ -379,6 +385,7 @@ class MicrophoneRecorder:
         self.on_partial = None
         self.on_speech = None
         self.confirm_speech = None
+        self.on_sustained = None
         self.on_onset = None
         self.recent_seconds = None
         self.waiting_for_more = None
@@ -431,6 +438,7 @@ class MicrophoneRecorder:
             previews=self._previews,
             on_speech=self.on_speech,
             confirm_speech=self.confirm_speech,
+            on_sustained=self.on_sustained,
             on_onset=self.on_onset,
             recent_seconds=self.recent_seconds() if self.recent_seconds else 0,
             continuation=bool(self.waiting_for_more and self.waiting_for_more()),

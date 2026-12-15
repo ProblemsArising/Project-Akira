@@ -53,15 +53,18 @@ background noise or input device.
 This mode is off by default because microphone input includes sound from
 nearby speakers. There is no echo cancellation. **Speech needed to interrupt**
 defaults to 0.24 seconds. Reaching that threshold starts a speech check.
-Playback continues until Whisper recognizes words. Empty results, punctuation
-and common noise captions such as “[coughing]” are ignored.
+During a reply, start with “stop”, “wait”, “pause”, “hold on” or “Akira”
+to interrupt directly. Otherwise Akira requires three distinct words after
+ignoring common fillers, or two after 1.2 seconds of voice activity. Silence
+does not count. A cough transcribed as “so” or “so, so” cannot interrupt
+or queue a message. These restrictions apply only while Akira is replying.
 
-During a reply, one quick local Whisper check can run after about 0.65 seconds
-of sustained input, even with visible previews disabled. A multiword result
-can interrupt early. Short commands such as “stop” may need the final pass
-after **Stop after silence**. Try 0.5 seconds for a faster response.
-Background conversations or noise that Whisper mistakes for words can still
-interrupt. An early interruption cannot be undone by a later empty result.
+A quick local Whisper check can run after about 0.65 seconds of sustained
+input, even with visible previews disabled. The final transcript gets the
+same check. Short commands may need the final pass after **Stop after silence**.
+Try 0.5 seconds for a faster response. Background voices and recognition
+errors that match the rules can still interrupt. An early interruption cannot
+be undone if the final transcript is rejected.
 
 ### Pauses and rapid phrases
 

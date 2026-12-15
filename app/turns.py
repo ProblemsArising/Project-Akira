@@ -14,6 +14,25 @@ def has_words(text: str) -> bool:
     }
 
 
+def interruption_intent(text: str, *, sustained: bool = False) -> bool:
+    """Require stronger evidence for talking over a reply than for idle chat."""
+    if not has_words(text):
+        return False
+    words = re.findall(r"[^\W_]+", text.casefold())
+    if not words:
+        return False
+    if words[0] in {"stop", "wait", "pause", "cancel", "quiet", "akira"}:
+        return True
+    if " ".join(words[:2]) in {
+        "hold on", "hang on", "excuse me", "never mind", "hey akira",
+        "please stop", "please wait", "one second", "shut up",
+    }:
+        return True
+    # A sustained cough may still decode to a single word or repeated filler.
+    evidence = set(words) - {"so", "uh", "um", "hmm", "ah", "oh", "er", "mm"}
+    return len(evidence) >= (2 if sustained else 3)
+
+
 class InterruptedTurn(Exception):
     """A newer utterance superseded this job."""
 
