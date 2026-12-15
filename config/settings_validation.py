@@ -152,6 +152,14 @@ def _normalize_value(section: str, field: str, value: Any, current: Any) -> Any:
             raise SettingsValidationError(f"{field} accepts up to 40 phrases of 1–80 characters containing words.")
         normalized = list(dict.fromkeys(" ".join(item.split()) for item in normalized))
 
+    if section == "proactive" and field in {"application_names", "game_names"}:
+        if len(normalized) > 32 or any(
+            not re.fullmatch(r'[^\\/:*?"<>|\x00-\x1f]{1,120}\.exe', name.strip(), re.I)
+            for name in normalized
+        ):
+            raise SettingsValidationError("Use up to 32 executable names ending in .exe, without paths.")
+        normalized = list(dict.fromkeys(name.strip().casefold() for name in normalized))
+
     allowed_values = _ENUMS.get(path)
     if allowed_values is not None and normalized not in allowed_values:
         choices = ", ".join(sorted(allowed_values))

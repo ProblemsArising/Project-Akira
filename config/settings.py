@@ -258,6 +258,8 @@ class ProactiveSettings:
     memory: bool = True
     applications: bool = False
     games: bool = False
+    application_names: list[str] = field(default_factory=list)
+    game_names: list[str] = field(default_factory=list)
     speech: bool = True
 
 

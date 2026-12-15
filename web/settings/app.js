@@ -2,7 +2,7 @@
   "use strict";
 
   const SECTION_META = {
-    proactive: { label: "Proactive Behavior", description: "Choose when Akira may start a conversation. Scheduling is not yet active. Direct chat remains available." },
+    proactive: { label: "Proactive Behavior", description: "Choose when Akira may start a conversation. Triggers can be queued. Automatic delivery is still in development. Direct chat remains available." },
     general: { label: "General", description: "Desktop behavior and window preferences." },
     llm: { label: "AI model", description: "Connection and generation behavior for the language model." },
     personality: { label: "Personality", description: "Legacy overrides. Use the Personality editor for presets." },
@@ -27,6 +27,8 @@
     "proactive.followups": { label: "Follow-ups", description: "Use scheduled conversation reminders." },
     "proactive.memory": { label: "Use memories and opinions", description: "Allow approved personal context in openers." },
     "proactive.applications": { label: "Application activity", description: "Allow local application start and end signals." },
+    "proactive.application_names": { label: "Allowed applications", description: "Exact executable names, one per line. For example, Code.exe. Empty disables detection." },
+    "proactive.game_names": { label: "Allowed games", description: "Exact executable names, one per line. Only stable starts and exits count. No window contents are read." },
     "proactive.games": { label: "Game activity", description: "Allow local game start and end signals." },
     "proactive.speech": { label: "Speak proactive messages", description: "Also requires Speak replies." },
     "general.launch_on_startup": { label: "Launch on startup", description: "Start Project Akira when Windows starts." },

@@ -167,6 +167,8 @@ class ConversationService:
         load_conversation_context: ConversationContextLoader | None = None,
         reset_conversation_context: ConversationContextResetter | None = None,
     ) -> None:
+        from app.followups import Followups
+        self._followups = Followups()
         self._desktop_controls = False
         self._recorder = recorder
         self._report = voice_report.active
@@ -611,7 +613,11 @@ class ConversationService:
 
                 checkpoint()
                 local_reply = proactive_controls.command(normalized_text) if self._desktop_controls else None
-                if local_reply:
+                followup = (self._followups.handle(normalized_text, self.current_conversation_id, self._history_store)
+                            if self._desktop_controls else None)
+                if followup:
+                    reply = followup
+                elif local_reply:
                     reply = local_reply
                     self._emit_event("settings.updated", {"changed_sections": ["proactive"]})
                 elif _decision and _decision.reply:
@@ -712,7 +718,7 @@ class ConversationService:
             current_id = self._conversation_id
 
         try:
-            conversation_id, _ = self._history_store.record_turn(
+            conversation_id, turn_id = self._history_store.record_turn(
                 conversation_id=current_id,
                 user_text=result.user_text,
                 assistant_text=result.reply,
@@ -737,6 +743,7 @@ class ConversationService:
 
         with self._state_lock:
             self._conversation_id = conversation_id
+            self._followups.saved(conversation_id, turn_id)
 
     def process_voice_once(self) -> ConversationResult | None:
         """Record and process one microphone turn.

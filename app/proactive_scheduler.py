@@ -14,8 +14,9 @@ from tempfile import NamedTemporaryFile
 
 from ai.verification import verifier
 from app.proactive import Action, Opportunity
-from app.proactive_controls import controls
-from config.settings import _settings_path
+from app.proactive_controls import controls, quiet
+from config.settings import _settings_path, get_settings
+from app.activity_triggers import ActivityTriggers
 
 
 class Scheduler:
@@ -33,6 +34,8 @@ class Scheduler:
         self.adapters = None
         self.loaded = False
         self.running_key = None
+        self.monitor = None
+        self.next_sample = 0
 
     def bind_local(self, snapshot, build_prompt, publish):
         """Connect the topic and delivery adapters without starting an LLM."""
@@ -121,6 +124,8 @@ class Scheduler:
         with self.condition:
             self.enabled = enabled is True
             if self is scheduler:
+                self.monitor = ActivityTriggers() if self.enabled else None
+                self.next_sample = 0
                 target = _settings_path().with_name("proactive.json")
                 if target != self.path:
                     self.policy.invalidate()
@@ -132,6 +137,11 @@ class Scheduler:
                     self.policy.unanswered = False
             if self.enabled:
                 self._load()
+                if self.monitor and not self.failed:
+                    cfg = get_settings().proactive
+                    for key, item in list(self.queue.items()):
+                        if item.trigger != "followup" or not cfg.followups or item.expires <= self.clock():
+                            self.remove(key)
                 if not self.failed and self.worker is None:
                     self.worker = threading.Thread(target=self._loop, name="AkiraScheduler", daemon=True)
                     self.worker.start()
@@ -173,8 +183,21 @@ class Scheduler:
                 self._save()
             self.condition.notify_all()
 
+    def forget_conversation(self, conversation):
+        prefix = f"followup:{conversation}:"
+        with self.condition:
+            if self.running_key and self.running_key.startswith(prefix):
+                self.policy.invalidate()
+            for key in list(self.queue):
+                if key.startswith(prefix):
+                    self.remove(key)
+
     def engage(self):
         with self.condition:
+            if self.monitor:
+                self.monitor.idle = True
+                self.monitor.returned = None
+                self.monitor.away = False
             dirty = self.policy.unanswered
             for key, item in list(self.queue.items()):
                 if item.trigger != "followup":
@@ -192,12 +215,29 @@ class Scheduler:
                     if not self.enabled or self.failed:
                         self.worker = None
                         return
+                    now = self.clock()
+                    monitor = self.monitor
+                    timeout = None
+                    if monitor:
+                        cfg = get_settings().proactive
+                        if now >= self.next_sample or self.next_sample - now > 5:
+                            self.next_sample = now + 5
+                            for key, item in list(self.queue.items()):
+                                if item.expires <= now:
+                                    self.remove(key)
+                            local = datetime.fromtimestamp(now, timezone.utc).astimezone()
+                            if cfg.manual_busy or quiet(cfg, local) or self.policy.unanswered:
+                                monitor.reset()
+                            else:
+                                for item in monitor.poll(now, cfg):
+                                    self.submit(item)
+                        timeout = 5
                     if not self.queue or not self.adapters:
-                        self.condition.wait()
+                        self.condition.wait(timeout)
                         continue
-                    delay = min(i.due for i in self.queue.values()) - self.clock()
+                    delay = min(i.due for i in self.queue.values()) - now
                     if delay > 0:
-                        self.condition.wait(min(delay, 30))
+                        self.condition.wait(min(delay, timeout or 30))
                         continue
                 self._step()
         except Exception:

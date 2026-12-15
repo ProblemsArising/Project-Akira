@@ -199,6 +199,8 @@
     "memory": true,
     "applications": false,
     "games": false,
+    "application_names": [],
+    "game_names": [],
     "speech": true
   },
   "memory": {
