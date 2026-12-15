@@ -42,6 +42,7 @@ from app.avatar_models import (
     get_avatar_model_store,
 )
 from app.conversation import ConversationResult, ConversationService
+from app.turns import InterruptedTurn
 from app.events import EventHub, EventStreamClosed, EventSubscription
 from app.history import ChatHistoryStore, get_history_store
 from app.hardware_presets import (
@@ -1538,6 +1539,8 @@ def create_app(
                 speak=payload.speak and get_settings().tts.speak_replies,
                 source="text",
             )
+        except InterruptedTurn as error:
+            raise HTTPException(status_code=409, detail="Reply interrupted") from error
         except Exception as error:
             raise _service_error(error) from error
 

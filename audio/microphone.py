@@ -159,6 +159,10 @@ def record_audio(
     *,
     capture: ContinuousCapture | None = None,
     previews: PartialTranscripts | None = None,
+    on_speech=None,
+    on_onset=None,
+    continuation=False,
+    reply_active=None,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -198,10 +202,12 @@ def record_audio(
 
     recorded_frames = []
     speech_started = False
+    voiced_frames = 0
+    notified = False
     speech_start_time = None
     last_speech_time = None
 
-    source = capture.window() if capture else sd.InputStream(
+    source = capture.window(continuation=continuation) if capture else sd.InputStream(
         device=input_device,
         samplerate=stream_sample_rate,
         channels=channels,
@@ -234,6 +240,7 @@ def record_audio(
                 f"| start: {start_threshold:.4f} | stop: {end_threshold:.4f}"
             )
 
+        warned = False
         samples_read = 0
         while True:
             if _stop_requested(stop_event):
@@ -242,7 +249,11 @@ def record_audio(
 
             frame, overflowed = stream.read(frame_size)
             if overflowed:
-                print("⚠️ Mic buffer overflowed; continuing...")
+                if capture is not None:
+                    capture.warn_overflow()
+                elif not warned:
+                    print("⚠️ Live microphone input dropped frames. Continuing capture.")
+                    warned = True
 
             frame = frame.copy()
             volume = _rms(frame)
@@ -256,6 +267,8 @@ def record_audio(
                 if volume >= start_threshold:
                     from ai.verification import verifier
                     verifier.invalidate()
+                    if on_onset:
+                        on_onset()
                     speech_started = True
                     speech_start_time = now
                     last_speech_time = now
@@ -268,6 +281,12 @@ def record_audio(
 
             if volume >= end_threshold:
                 last_speech_time = now
+                voiced_frames += 1
+            else:
+                voiced_frames = max(0, voiced_frames - 1)
+            if on_speech and not notified and voiced_frames * frame_size >= .24 * stream_sample_rate:
+                notified = True
+                on_speech()
 
             # These values are guaranteed to be populated once speech starts.
             recording_duration = now - speech_start_time
@@ -287,6 +306,11 @@ def record_audio(
 
     if _stop_requested(stop_event):
         print("⏹️ Listening stopped.")
+        return None
+
+    # A click must not occupy the only follow-up slot for the rest of
+    # playback. Short continuations still count while waiting for a suffix.
+    if not notified and not continuation and reply_active and reply_active():
         return None
 
     if not recorded_frames:
@@ -346,6 +370,10 @@ class MicrophoneRecorder:
         self._stop_event = threading.Event()
         self._capture = None
         self.on_partial = None
+        self.on_speech = None
+        self.on_onset = None
+        self.waiting_for_more = None
+        self.reply_active = None
         self._previews = None
 
     @contextmanager
@@ -359,6 +387,7 @@ class MicrophoneRecorder:
         )
         capture = ContinuousCapture(
             sd.InputStream, self._stop_event, device=self.input_device, rate=rate,
+            retain=self.on_speech is not None,
             channels=self.channels, frame_size=max(1, int(rate * self.frame_ms / 1000)),
         )
         self._capture = capture
@@ -391,6 +420,10 @@ class MicrophoneRecorder:
             self.output_file,
             capture=self._capture,
             previews=self._previews,
+            on_speech=self.on_speech,
+            on_onset=self.on_onset,
+            continuation=bool(self.waiting_for_more and self.waiting_for_more()),
+            reply_active=self.reply_active,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

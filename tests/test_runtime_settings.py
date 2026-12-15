@@ -248,6 +248,7 @@ class RuntimeSettingsTests(unittest.TestCase):
             {
                 "audio": {
                     "recording_file": "configured.wav",
+                    "duplex": True,
                     "sample_rate": 22050,
                     "channels": 1,
                     "frame_ms": 20,
@@ -284,6 +285,8 @@ class RuntimeSettingsTests(unittest.TestCase):
         service.add_event_listener(listener)
         recorder.on_partial("unfinished thought")
         listener.assert_called_once_with("voice.transcription.partial", {"text": "unfinished thought"})
+        recorder.on_speech()
+        listener.assert_called_with("voice.state", {"state": "hearing"})
         speaker.assert_not_called()
         kwargs = recorder_type.call_args.kwargs
         expected_recording_file = (

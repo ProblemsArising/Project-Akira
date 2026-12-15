@@ -104,3 +104,21 @@ class PartialTests(unittest.TestCase):
         self.assertEqual(draft.kwargs["beam_size"], 1)
         self.assertEqual(draft.kwargs["language"], "en")
         self.assertEqual(final.kwargs["beam_size"], settings.stt.beam_size)
+
+    def test_numeric_hallucinations_filtered_in_both_passes(self):
+        settings = AppSettings()
+        settings.stt.device = "cpu"
+        factory = Mock()
+        stt = WhisperTranscriber(settings, model_factory=factory)
+        for text in ("1.0.0.0.0.0.0.0.0", "1.5kg 2.5kg 1kg 1kg 1kg"):
+            factory.return_value.transcribe.return_value = (
+                [SimpleNamespace(text=text)], SimpleNamespace(language="nn", language_probability=.39))
+            self.assertEqual(stt.preview(np.zeros(100)), "")
+            self.assertEqual(stt.transcribe("input.wav"), "")
+
+    def test_language_confidence_alone_never_discards_normal_speech(self):
+        from audio.whisper_stt import _numeric_loop
+        low = SimpleNamespace(language_probability=.31)
+        for text in ("Purple.", "1.0.0", "10.0.0.1", "1.5kg", "I lifted 1kg 1kg 1kg 1kg"):
+            self.assertFalse(_numeric_loop(text, low))
+        self.assertFalse(_numeric_loop("1.5kg 2.5kg 1kg 1kg 1kg", SimpleNamespace(language_probability=.97)))

@@ -290,6 +290,18 @@ class ApiBackendTests(unittest.TestCase):
         self.assertEqual(turns.json()[0]["user_text"], "History question")
         self.assertEqual(turns.json()[0]["assistant_text"], "History answer")
 
+    def test_duplex_opt_in_and_interrupted_chat(self):
+        from app.turns import InterruptedTurn
+
+        self.assertFalse(get_settings().audio.duplex)
+        response = self.client.patch("/api/settings", json={"changes": {"audio": {"duplex": True}}})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(get_settings(reload=True).audio.duplex)
+        with mock.patch.object(self.fake_service, "process_text", side_effect=InterruptedTurn):
+            response = self.client.post("/api/chat", json={"message": "story"})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "Reply interrupted")
+
     def test_saved_mute_overrides_typed_request_and_survives_reload(self):
         def change(enabled):
             result = self.client.patch("/api/settings", json={"changes": {

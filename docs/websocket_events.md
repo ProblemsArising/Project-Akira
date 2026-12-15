@@ -59,6 +59,8 @@ All actual application actions remain normal HTTP requests.
 | `connection.error` | Invalid or unknown WebSocket command |
 | `status.snapshot` | Current backend state requested by this client |
 | `listening.changed` | Microphone listening started or stopped |
+| `voice.state` | Turn state in `state` — idle, listening, hearing, transcribing, waiting, thinking, speaking or interrupted |
+| `chat.interrupted` | Generation canceled before a visible reply. Clear the pending message. |
 | `voice.recording.started` | VAD began waiting/recording |
 | `voice.recording.completed` | A WAV file was captured |
 | `voice.recording.cancelled` | Recording stopped without usable audio |

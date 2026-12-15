@@ -115,6 +115,7 @@ class STTSettings:
 
 @dataclass
 class AudioSettings:
+    duplex: bool = False
     recording_file: str = "input.wav"
     input_device: int | str | None = None
     output_device: int | str | None = None

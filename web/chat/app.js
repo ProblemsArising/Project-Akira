@@ -100,7 +100,9 @@
 
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      throw new Error(normalizeError(payload, `Request failed (${response.status})`));
+      const error = new Error(normalizeError(payload, `Request failed (${response.status})`));
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
@@ -117,9 +119,10 @@
     }
   }
 
-  function preview(text = "") {
+  function preview(text = "", waiting = false) {
+    elements.partial.classList.toggle("waiting", waiting);
     elements.partial.hidden = !text;
-    elements.partial.textContent = text ? "Hearing… " + text : "";
+    elements.partial.textContent = waiting ? text : (text ? "Hearing… " + text : "");
     elements.partial.scrollTop = elements.partial.scrollHeight;
   }
 
@@ -281,6 +284,11 @@
         state.pendingTurn = null;
       }
     } catch (error) {
+      if (error.status === 409 && error.message === "Reply interrupted") {
+        setMessageText(turn.assistantMessage, "Interrupted");
+        state.pendingTurn = null;
+        return;
+      }
       if (state.pendingTurn === turn) {
         setMessageText(turn.assistantMessage, `Error: ${error.message}`);
         turn.assistantMessage.classList.add("error");
@@ -337,6 +345,32 @@
         updateListeningState(data.is_listening, data.is_running);
         break;
 
+      case "voice.state": {
+        const labels = { waiting: "Waiting for more…", interrupted: "Interrupted",
+          hearing: "Hearing you", thinking: "Thinking", transcribing: "Transcribing",
+          listening: "Listening", speaking: "Speaking", idle: "Ready" };
+        if (data.state === "waiting") {
+          preview("Waiting for more… Finish your sentence now.", true);
+          elements.partial.scrollIntoView({ block: "nearest" });
+          scrollToBottom();
+        } else if (elements.partial.classList.contains("waiting")) {
+          preview();
+        }
+        if (labels[data.state]) setActivity(labels[data.state]);
+        break;
+      }
+
+      case "chat.interrupted":
+        if (turnMatches(state.pendingTurn, data)) {
+          setMessageText(state.pendingTurn.assistantMessage, "Interrupted");
+          break;
+        }
+        if (state.eventTurn) {
+          setMessageText(state.eventTurn.assistantMessage, "Interrupted");
+          state.eventTurn = null;
+        }
+        break;
+
       case "voice.transcription.partial":
         if (state.listening) preview(data.text);
         break;
@@ -356,6 +390,7 @@
         break;
 
       case "voice.transcription.completed":
+        preview();
         setActivity("Thinking");
         break;
 

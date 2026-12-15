@@ -52,6 +52,7 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 - Final-waveform lip sync for converted speech
 - No VB-CABLE or external voice-changer application required
 - Independent controls for listening, transcription, and spoken replies
+- Optional [listening during replies](docs/listening_controls.md#listen-during-replies), spoken interruptions and extra pause time for unfinished phrases
 
 ### Built-in avatar
 

@@ -3,17 +3,21 @@
 from contextlib import contextmanager
 from queue import Empty, Full, Queue
 from threading import Lock
+from time import monotonic
 
 
 class ContinuousCapture:
     """Keep the device running between turns, delivering only requested audio."""
 
-    def __init__(self, stream_factory, stop_event, *, device, rate, channels, frame_size):
+    def __init__(self, stream_factory, stop_event, *, device, rate, channels, frame_size, retain=False):
         self.rate = rate
         self.frame_size = frame_size
         self.noise_floor = None
         self._stop = stop_event
         self._lock = Lock()
+        self._retain = retain
+        self._last_warning = float("-inf")
+        self._reading = False
         self._frames = None
         self._stream = stream_factory(
             device=device, samplerate=rate, channels=channels, dtype="float32",
@@ -30,7 +34,8 @@ class ContinuousCapture:
         target = self._frames
         if target is None or self._stop.is_set():
             return
-        item = (data.copy(), bool(status))
+        live = self._reading
+        item = (data.copy(), live and bool(status))
         try:
             target.put_nowait(item)
         except Full:
@@ -38,21 +43,35 @@ class ContinuousCapture:
                 target.get_nowait()
             except Empty:
                 pass
-            target.put_nowait((item[0], True))
+            # Eviction from the optional look-back buffer is normal.
+            target.put_nowait((item[0], live))
+
+    def warn_overflow(self):
+        now = monotonic()
+        if now - self._last_warning >= 10:
+            self._last_warning = now
+            print("⚠️ Live microphone input dropped frames. Continuing capture.")
 
     @contextmanager
-    def window(self):
+    def window(self, *, continuation=False):
         with self._lock:
-            if self._frames is not None:
+            if self._reading:
                 raise RuntimeError("Microphone capture already has a reader")
-            self._frames = Queue(maxsize=max(2, self.rate // self.frame_size))
+            # Replay audio from the transcription gap only for a known
+            # unfinished phrase. A normal reply must start at the live edge.
+            if not continuation or self._frames is None:
+                self._frames = Queue(maxsize=max(2, self.rate // self.frame_size))
+            self._reading = True
         try:
             yield self
         finally:
-            self._frames = None
+            with self._lock:
+                self._reading = False
+                self._frames = (Queue(maxsize=max(2, 3 * self.rate // self.frame_size))
+                                if self._retain and not self._stop.is_set() else None)
 
     def read(self, size):
-        if size != self.frame_size or self._frames is None:
+        if size != self.frame_size or not self._reading:
             raise RuntimeError("Invalid microphone read")
         while not self._stop.is_set():
             try:

@@ -109,3 +109,67 @@ class CaptureTests(unittest.TestCase):
             service.run_voice_loop()
         self.assertFalse(service.is_listening)
         self.factory.return_value.close.assert_called_once()
+
+    def test_duplex_preserves_continuation_during_transcription(self):
+        self.recorder.on_speech = lambda: None
+        with self.recorder.session():
+            capture = self.recorder._capture
+            with capture.window():
+                self.send(.5)
+                capture.read(960)
+            self.send(.7)
+            with capture.window(continuation=True):
+                data, overflow = capture.read(960)
+                self.assertFalse(overflow)
+                self.assertAlmostEqual(data[0, 0], .7)
+
+    def test_rolling_evictions_are_not_live_overflows(self):
+        self.recorder.on_speech = lambda: None
+        with self.recorder.session():
+            capture = self.recorder._capture
+            with capture.window():
+                pass
+            for _ in range(400):
+                self.send(.2)
+            with capture.window(continuation=True):
+                self.assertEqual(capture._frames.qsize(), 150)
+                self.assertFalse(any(capture.read(960)[1] for _ in range(150)))
+
+    def test_live_overflow_warning_is_session_throttled(self):
+        with self.recorder.session(), patch("builtins.print") as log, \
+                patch("audio.capture.monotonic", side_effect=[1, 1.1, 3, 10, 11]):
+            for _ in range(5):
+                self.recorder._capture.warn_overflow()
+            self.assertEqual(log.call_count, 2)
+
+    @patch("audio.microphone.wav.write")
+    def test_live_speech_interrupts_after_whisper_backlog_and_click(self, write):
+        from app.turns import Turns, current_job
+
+        turns = Turns(lambda *_: None)
+        self.recorder.on_speech = turns.speech
+        self.recorder.reply_active = lambda: turns.active is not None
+        with self.recorder.session():
+            capture = self.recorder._capture
+            capture.noise_floor = .001
+            with capture.window():
+                pass
+            # A slow transcription fills the look-back buffer with stale audio.
+            for _ in range(220):
+                self.send(.75)
+            read = capture.read
+            with turns.job(True):
+                turns.speaking()
+                # An isolated click must leave the follow-up slot available.
+                frames = iter([.2, 0] + [.4] * 16 + [0])
+                def feed(size):
+                    self.send(next(frames))
+                    return read(size)
+                with patch.object(capture, "read", side_effect=feed):
+                    self.assertIsNone(self.recorder.record())
+                    self.assertFalse(current_job.get().is_set())
+                    self.assertEqual(self.recorder.record(), "input.wav")
+                    self.assertTrue(current_job.get().is_set())
+                    self.assertEqual(turns.state, "interrupted")
+            write.assert_called_once()
+            self.assertEqual(len(write.call_args.args[2]), 17 * 960)
