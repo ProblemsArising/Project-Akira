@@ -60,6 +60,7 @@ All actual application actions remain normal HTTP requests.
 | `status.snapshot` | Current backend state including `voice_state`, also available in `connection.ready` under `status` |
 | `listening.changed` | Microphone listening started or stopped |
 | `voice.state` | Turn state in `state` — idle, listening, hearing, transcribing, waiting, collecting, thinking, speaking or interrupted |
+| `voice.command` | A standalone silence command was consumed. Clear preview text without creating a message. |
 | `voice.policy` | `action` is WAIT, ACKNOWLEDGE, ASK_FOLLOW_UP, INITIATE or RESPOND |
 | `voice.merged` | `parts` counts recordings combined so far (2 or 3) |
 | `chat.interrupted` | Generation canceled before a visible reply. Clear the pending message. |

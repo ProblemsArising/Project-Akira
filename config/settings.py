@@ -113,11 +113,22 @@ class STTSettings:
     partial_transcription: bool = True
 
 
+SILENCE_COMMANDS = (
+    "stop", "wait", "pause", "cancel", "quiet", "hold on", "hang on", "never mind",
+    "please stop", "please wait", "one second", "shut up", "stop talking",
+    "stop speaking", "stop please", "akira stop", "akira please stop",
+)
+INTERRUPTION_PREFIXES = ("akira", "hey akira", "excuse me")
+
+
 @dataclass
 class AudioSettings:
     duplex: bool = False
     continuation_seconds: float = 4.0
     interruption_seconds: float = 0.24
+    sustained_seconds: float = 1.2
+    silence_commands: list[str] = field(default_factory=lambda: list(SILENCE_COMMANDS))
+    interruption_prefixes: list[str] = field(default_factory=lambda: list(INTERRUPTION_PREFIXES))
     merge_seconds: float = 0.35
     backchannels: bool = True
     recording_file: str = "input.wav"

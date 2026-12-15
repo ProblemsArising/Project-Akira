@@ -386,6 +386,10 @@
         }
         break;
 
+      case "voice.command":
+        preview();
+        break;
+
       case "voice.transcription.partial":
         if (state.listening) preview(data.text);
         break;

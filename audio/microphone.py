@@ -167,6 +167,7 @@ def record_audio(
     recent_seconds=0,
     reply_active=None,
     interruption_seconds: float = .24,
+    sustained_seconds: float = 1.2,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -293,7 +294,7 @@ def record_audio(
             if on_speech and not notified and voiced_frames * frame_size >= interruption_seconds * stream_sample_rate:
                 notified = True
                 on_speech()
-            if notified and on_sustained and voiced_samples >= 1.2 * stream_sample_rate:
+            if notified and on_sustained and voiced_samples >= sustained_seconds * stream_sample_rate:
                 on_sustained()
                 on_sustained = None
 
@@ -355,6 +356,7 @@ class MicrophoneRecorder:
         channels: int = CHANNELS,
         frame_ms: int = FRAME_MS,
         interruption_seconds: float = .24,
+        sustained_seconds: float = 1.2,
         pre_roll_seconds: float = PRE_ROLL_SECONDS,
         end_silence_seconds: float = END_SILENCE_SECONDS,
         min_record_seconds: float = MIN_RECORD_SECONDS,
@@ -371,6 +373,7 @@ class MicrophoneRecorder:
         self.channels = int(channels)
         self.frame_ms = int(frame_ms)
         self.interruption_seconds = interruption_seconds
+        self.sustained_seconds = sustained_seconds
         self.pre_roll_seconds = float(pre_roll_seconds)
         self.end_silence_seconds = float(end_silence_seconds)
         self.min_record_seconds = float(min_record_seconds)
@@ -444,6 +447,7 @@ class MicrophoneRecorder:
             continuation=bool(self.waiting_for_more and self.waiting_for_more()),
             reply_active=self.reply_active,
             interruption_seconds=self.interruption_seconds,
+            sustained_seconds=self.sustained_seconds,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

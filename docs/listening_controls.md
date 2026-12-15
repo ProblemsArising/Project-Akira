@@ -66,6 +66,23 @@ Try 0.5 seconds for a faster response. Background voices and recognition
 errors that match the rules can still interrupt. An early interruption cannot
 be undone if the final transcript is rejected.
 
+### Stopping a reply without sending a message
+
+During generation or playback, say “stop”, “wait” or “hold on” alone.
+Akira cancels the current reply and keeps listening. The command does
+not create a new chat turn. “Pause” also cancels the reply and does not
+save a playback position. “Wait, explain that again” sends the full request.
+
+Under **Settings → Microphone**, edit **Silence commands** and **Interruption
+phrases** one phrase per line. A silence command alone stops the reply.
+An interruption phrase such as “Hey Akira” requests a response. Both lists
+also match the opening words of longer requests. Matching ignores case and
+punctuation. Remove every line to disable a list. Ordinary speech can still
+interrupt using the word count and **Sustained speech** setting. Save and
+restart after changing these controls. Idle speech and typed chat are unaffected.
+
+See [desktop voice diagnostics](voice_diagnostics.md) to measure interruption delays.
+
 ### Pauses and rapid phrases
 
 After transcription, Akira checks the English wording and punctuation.
@@ -173,3 +190,12 @@ and restart. Leave it blank for automatic recognition. Whisper previews and
 final transcripts skip long repeated decimal loops and repeated measurement
 lists with low language confidence. A skipped final transcript does not
 generate a chat turn. Repeat the phrase if needed.
+
+## Sharp breaths and background noise
+
+A sharp inhale can still trigger the microphone's recording indicator.
+Faster-Whisper now checks both previews and final recordings with its bundled
+local Silero speech detector. If no speech remains, Akira ignores the clip,
+including during interruptions and rapid follow-ups. Spoken “okay” remains
+valid. Very quiet or short speech may be missed, and speech-like sounds
+can still pass the detector. This filter does not remove background voices.

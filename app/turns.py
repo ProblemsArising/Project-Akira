@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Event, RLock
 
+from config.settings import INTERRUPTION_PREFIXES, SILENCE_COMMANDS
+
 
 def has_words(text: str) -> bool:
     """Ignore punctuation and common nonverbal Whisper captions."""
@@ -14,20 +16,19 @@ def has_words(text: str) -> bool:
     }
 
 
-def interruption_intent(text: str, *, sustained: bool = False) -> bool:
+def phrase(text: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def interruption_intent(text: str, *, sustained: bool = False,
+                        triggers=INTERRUPTION_PREFIXES + SILENCE_COMMANDS) -> bool:
     """Require stronger evidence for talking over a reply than for idle chat."""
     if not has_words(text):
         return False
-    words = re.findall(r"[^\W_]+", text.casefold())
-    if not words:
-        return False
-    if words[0] in {"stop", "wait", "pause", "cancel", "quiet", "akira"}:
+    normalized = phrase(text)
+    if any(normalized == key or normalized.startswith(key + " ") for key in triggers if key):
         return True
-    if " ".join(words[:2]) in {
-        "hold on", "hang on", "excuse me", "never mind", "hey akira",
-        "please stop", "please wait", "one second", "shut up",
-    }:
-        return True
+    words = normalized.split()
     # A sustained cough may still decode to a single word or repeated filler.
     evidence = set(words) - {"so", "uh", "um", "hmm", "ah", "oh", "er", "mm"}
     return len(evidence) >= (2 if sustained else 3)
@@ -68,6 +69,10 @@ class Turns:
                 return False
             self.change("listening")
             return True
+
+    def reply_active(self):
+        with self.lock:
+            return self.active is not None and not self.active.is_set()
 
     def speaking(self):
         with self.lock:

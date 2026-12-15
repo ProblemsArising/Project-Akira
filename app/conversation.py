@@ -14,16 +14,18 @@ real application starts.
 from __future__ import annotations
 
 from ai.verification import verifier
+from app import voice_report
 from app.voice_pipeline import VoicePipeline
 from app.response_policy import Action, Decision, decide
-from app.turns import Turns, InterruptedTurn, checkpoint, current_job, has_words, interruption_intent, missing_favorite
+from app.turns import Turns, InterruptedTurn, checkpoint, current_job, has_words, interruption_intent, missing_favorite, phrase
+from config.settings import INTERRUPTION_PREFIXES, SILENCE_COMMANDS
 
 from contextlib import nullcontext
 import importlib
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Literal, Mapping, Protocol
+from typing import Sequence, TYPE_CHECKING, Any, Callable, Literal, Mapping, Protocol
 
 if TYPE_CHECKING:
     from ai.llm_backend import LLMBackend
@@ -157,6 +159,8 @@ class ConversationService:
         continuation_seconds: float = 4.0,
         merge_seconds: float = 0.0,
         backchannels: bool = True,
+        silence_commands: Sequence[str] = SILENCE_COMMANDS,
+        interruption_prefixes: Sequence[str] = INTERRUPTION_PREFIXES,
         speech_enabled: Callable[[], bool] | None = None,
         on_listening_changed: ListeningStateCallback | None = None,
         on_event: ConversationEventCallback | None = None,
@@ -164,7 +168,12 @@ class ConversationService:
         reset_conversation_context: ConversationContextResetter | None = None,
     ) -> None:
         self._recorder = recorder
-        self._transcriber = transcriber
+        self._report = voice_report.active
+        if self._report is not None:
+            self._report.duplex = duplex
+            self._transcriber = lambda path: self._report.transcribe(transcriber, path)
+        else:
+            self._transcriber = transcriber
         self._responder = responder
         self._speaker = speaker
         self._speech_enabled = speech_enabled
@@ -181,11 +190,15 @@ class ConversationService:
         self._continuation_seconds = continuation_seconds
         self._merge_seconds = merge_seconds
         self._backchannels = backchannels
+        self._silence_commands = {phrase(command) for command in silence_commands}
+        self._triggers = self._silence_commands | {phrase(key) for key in interruption_prefixes}
         self._turns = Turns(self._emit_event)
         self._on_listening_changed = on_listening_changed
         self._load_conversation_context = load_conversation_context
         self._reset_conversation_context = reset_conversation_context
         self._event_callbacks: list[ConversationEventCallback] = []
+        if self._report is not None:
+            self._event_callbacks.append(self._report.observe)
         if on_event is not None:
             self._event_callbacks.append(on_event)
 
@@ -258,6 +271,7 @@ class ConversationService:
             channels=settings.audio.channels,
             frame_ms=settings.audio.frame_ms,
             interruption_seconds=settings.audio.interruption_seconds,
+            sustained_seconds=settings.audio.sustained_seconds,
             pre_roll_seconds=settings.audio.pre_roll_seconds,
             end_silence_seconds=settings.audio.end_silence_seconds,
             min_record_seconds=settings.audio.min_record_seconds,
@@ -293,6 +307,8 @@ class ConversationService:
             continuation_seconds=settings.audio.continuation_seconds,
             merge_seconds=settings.audio.merge_seconds,
             backchannels=settings.audio.backchannels,
+            silence_commands=settings.audio.silence_commands,
+            interruption_prefixes=settings.audio.interruption_prefixes,
             load_conversation_context=load_short_term_context,
             reset_conversation_context=reset_short_term_context,
             **kwargs,
@@ -306,7 +322,7 @@ class ConversationService:
             microphone.recent_seconds = lambda: (
                 min(.35, service._merge_seconds) if service._turns.state == "collecting" else 0
             )
-            microphone.reply_active = lambda: service._turns.active is not None
+            microphone.reply_active = service._turns.reply_active
         if settings.stt.partial_transcription:
             microphone.on_partial = lambda text: service._emit_event(
                 "voice.transcription.partial", {"text": text}
@@ -726,15 +742,18 @@ class ConversationService:
     def _voice_activity(self) -> None:
         # Volume is sufficient for ordinary capture, but never cancels a job.
         with self._turns.lock:
-            self._candidate_job = self._turns.active
+            active = self._turns.active
+            self._candidate_job = active if active and not active.is_set() else None
             if self._candidate_job is None:
                 self._turns.speech()
+            elif self._report is not None:
+                self._report.activity()
 
     def _sustained_speech(self) -> None:
         self._sustained = True
 
     def _confirm_speech(self, text: str) -> bool:
-        if not interruption_intent(text, sustained=self._sustained):
+        if not interruption_intent(text, sustained=self._sustained, triggers=self._triggers):
             return False
         with self._turns.lock:
             if (self._candidate_job is not None and self._candidate_job is self._turns.active
@@ -763,6 +782,16 @@ class ConversationService:
                 text = self._transcriber(audio_file)
             # Check the final transcript even after an early interruption.
             if not text or self.stop_requested or not self._confirm_speech(text):
+                if self._report is not None:
+                    self._report.rejected()
+                return None
+            if phrase(text) in self._silence_commands:
+                # No queued follow-up will take ownership of this speech flag.
+                with self._turns.lock:
+                    self._turns.voiced.clear()
+                    if self._turns.state == "hearing":
+                        self._turns.change("listening")
+                self._emit_event("voice.command", {"action": "silence"})
                 return None
             self._confirmed_text = text
         return audio_file

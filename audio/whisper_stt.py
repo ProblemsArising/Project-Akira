@@ -77,7 +77,23 @@ def _numeric_loop(text: str, info: Any) -> bool:
             and len(items) - len(set(items)) >= 2)
 
 
+def _speech_filter():
+    # Volume starts recording. Silero checks speech in both paths before
+    # an inhale can become an interruption, suffix or standalone turn.
+    return {
+        "vad_filter": True,
+        "vad_parameters": {
+            "threshold": 0.6,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 300,
+            "speech_pad_ms": 180,
+        },
+    }
+
+
 def _decode_text(segments, info, *, preview=False):
+    if getattr(info, "duration_after_vad", None) == 0:
+        return ""
     text = " ".join(segment.text.strip() for segment in segments).strip()
     if _numeric_loop(text, info):
         if not preview:
@@ -128,7 +144,7 @@ class WhisperTranscriber:
             options = dict(beam_size=1, temperature=0.0, condition_on_previous_text=False)
             if self.stt_settings.language:
                 options["language"] = self.stt_settings.language
-            segments, info = self._load_model().transcribe(samples, **options)
+            segments, info = self._load_model().transcribe(samples, **options, **_speech_filter())
             return _decode_text(segments, info, preview=True)
 
     def transcribe(self, audio_file: str = AUDIO_FILE) -> str:
@@ -144,7 +160,7 @@ class WhisperTranscriber:
         if self.stt_settings.language:
             options["language"] = self.stt_settings.language
 
-        segments, info = model.transcribe(audio_file, **options)
+        segments, info = model.transcribe(audio_file, **options, **_speech_filter())
         text = _decode_text(segments, info)
         if text:
             print("You said:", text)
