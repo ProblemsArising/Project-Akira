@@ -46,6 +46,18 @@ class SettingsPageTests(unittest.TestCase):
         self.environment.stop()
         self.temp_directory.cleanup()
 
+    def test_fractional_pause_after_whole_number_on_disk(self):
+        import json
+        settings = get_settings().to_dict()
+        settings["audio"]["end_silence_seconds"] = 2
+        self.settings_file.write_text(json.dumps(settings), encoding="utf-8")
+        get_settings(reload=True)
+        response = self.client.patch("/api/settings", json={"changes": {
+            "audio": {"end_silence_seconds": .5, "merge_seconds": 1}
+        }})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(get_settings(reload=True).audio.end_silence_seconds, .5)
+
     def test_settings_page_and_assets_do_not_load_service(self) -> None:
         page = self.client.get("/settings")
         stylesheet = self.client.get("/static/settings/styles.css")

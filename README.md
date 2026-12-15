@@ -52,7 +52,7 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 - Final-waveform lip sync for converted speech
 - No VB-CABLE or external voice-changer application required
 - Independent controls for listening, transcription, and spoken replies
-- Optional [listening during replies](docs/listening_controls.md#listen-during-replies), spoken interruptions and extra pause time for unfinished phrases
+- Optional [listening during replies](docs/listening_controls.md#listen-during-replies), spoken interruptions, configurable pauses, rapid phrase merging and short acknowledgments
 
 ### Built-in avatar
 
@@ -373,7 +373,7 @@ Project-Akira/
 | v0.6 | Built-in voice conversion | Complete |
 | v0.7 | Companion Core | Complete |
 | v0.7.1 | Live model verification | Complete |
-| v0.8 | Natural conversation | Planned |
+| v0.8 | Natural conversation | In review |
 | v0.9 | Proactive companion | Planned |
 | v0.10 | Minecraft integration | Planned |
 

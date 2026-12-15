@@ -33,10 +33,11 @@ class PartialTranscripts:
         if self.pending is not None:
             self.pending.cancel()
             self.pending = None
+        self.checked = False
         self.next_at = 1.5
         self.previous = ""
 
-    def update(self, frames, rate, duration, silence):
+    def update(self, frames, rate, duration, silence, *, confirm=None):
         if self.disabled or self.stop.is_set():
             return
         try:
@@ -46,9 +47,14 @@ class PartialTranscripts:
                 text = self.pending.result().strip()
                 self.pending = None
                 if text and text != self.previous and not self.stop.is_set():
-                    self.publish(text)
+                    accepted = not confirm or confirm(text)
+                    if self.publish and accepted:
+                        self.publish(text)
                     self.previous = text
-            if duration >= self.next_at and silence < .25:
+            check = confirm and not self.checked and duration >= .65
+            if (check or (self.publish and duration >= self.next_at)) and silence < .25:
+                if check:
+                    self.checked = True
                 # Frames have already been copied out of PortAudio's buffers.
                 count = ceil(8 * rate / len(frames[-1]))
                 self.pending = self.pool.submit(decode, frames[-count:], rate)

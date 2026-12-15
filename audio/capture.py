@@ -53,13 +53,17 @@ class ContinuousCapture:
             print("⚠️ Live microphone input dropped frames. Continuing capture.")
 
     @contextmanager
-    def window(self, *, continuation=False):
+    def window(self, *, continuation=False, recent_seconds=0):
         with self._lock:
             if self._reading:
                 raise RuntimeError("Microphone capture already has a reader")
-            # Replay audio from the transcription gap only for a known
-            # unfinished phrase. A normal reply must start at the live edge.
-            if not continuation or self._frames is None:
+            # Reuse only the tail of the transcription gap for rapid phrases.
+            # Normal playback windows still start at the live edge.
+            if recent_seconds and not continuation and self._frames is not None:
+                keep = int(recent_seconds * self.rate / self.frame_size)
+                while self._frames.qsize() > keep:
+                    self._frames.get_nowait()
+            elif not continuation or self._frames is None:
                 self._frames = Queue(maxsize=max(2, self.rate // self.frame_size))
             self._reading = True
         try:

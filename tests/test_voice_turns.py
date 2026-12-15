@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from app.conversation import ConversationService
-from app.turns import InterruptedTurn, Turns, checkpoint, current_job, needs_continuation
+from app.turns import InterruptedTurn, Turns, checkpoint, current_job, interruption_intent, needs_continuation
 
 
 class DuplexTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class DuplexTests(unittest.TestCase):
 
         service = ConversationService(
             recorder=record, transcriber=str, responder=respond, speaker=speak,
-            duplex=True, on_result=result, on_reply=None,
+            duplex=True, merge_seconds=.05, on_result=result, on_reply=None,
             on_event=lambda name, payload: events.append((name, payload)),
         )
         service.run_voice_loop()
@@ -62,6 +62,60 @@ class DuplexTests(unittest.TestCase):
         self.assertIsNone(current_job.get())
         self.assertFalse(any(name == "chat.failed" for name, data in events))
         return results
+
+    def test_short_commands_and_sustained_speech(self):
+        for text in ("So.", "So, so, so!", "uh oh", "Thanks!", "you", "…"):
+            self.assertFalse(interruption_intent(text, sustained=True), text)
+        for text in ("Stop!", "Hold on", "Hey Akira", "Please wait", "Tell me something else"):
+            self.assertTrue(interruption_intent(text), text)
+        self.assertFalse(interruption_intent("Change topics"))
+        self.assertTrue(interruption_intent("Change topics", sustained=True))
+
+    def test_noise_during_playback_leaves_room_for_real_interruption(self):
+        playing = threading.Event()
+        clips = iter(["story", "cough", "empty", "punctuation", "misheard", "command"])
+        transcribe = Mock(side_effect=["Tell a story", "[coughing]", "", "...", "So.", "Stop"])
+        respond = Mock(return_value="Reply")
+
+        def record():
+            clip = next(clips, None)
+            if clip is None:
+                service._stop_event.wait(2)
+            elif clip != "story":
+                self.assertTrue(playing.wait(2))
+                self.assertFalse(service._turns.active.is_set())
+                service._voice_activity()
+                self.assertFalse(service._turns.active.is_set())
+            return clip
+
+        def speak(text):
+            if not playing.is_set():
+                playing.set()
+                self.assertTrue(current_job.get().wait(2))
+                checkpoint()
+
+        service = ConversationService(
+            recorder=record, transcriber=transcribe, responder=respond, speaker=speak,
+            duplex=True, on_reply=None,
+            on_result=lambda result: service.request_stop() if result.user_text == "Stop" else None,
+        )
+        service.run_voice_loop()
+        self.assertEqual(transcribe.call_count, 6)
+        self.assertEqual([call.args[0] for call in respond.call_args_list], ["Tell a story", "Stop"])
+
+    def test_early_confirmation_is_scoped_to_original_reply(self):
+        service = ConversationService(recorder=Mock(), transcriber=Mock(),
+                                      responder=Mock(), speaker=Mock(), duplex=True)
+        with service._turns.job(True):
+            service._voice_activity()
+            service._confirm_speech("[clears throat]")
+            self.assertFalse(service._confirm_speech("So."))
+            self.assertFalse(current_job.get().is_set())
+            service._confirm_speech("Wait a minute")
+            self.assertTrue(current_job.get().is_set())
+        with service._turns.job(True):
+            service._confirm_speech("Old words")
+            self.assertFalse(current_job.get().is_set())
 
     def test_capture_during_generation(self):
         self.assertEqual(len(self.exercise_overlap("thinking")), 1)
@@ -190,17 +244,20 @@ class DuplexTests(unittest.TestCase):
 
     def test_short_noise_does_not_signal_barge_in(self):
         from audio.microphone import record_audio
-        for count, expected in ((1, 0), (20, 1)):
+        for count, threshold, expected in ((1, .24, 0), (20, .24, 1), (20, .8, 0), (45, .24, 1)):
             callback = Mock()
+            sustained = Mock()
             capture = Mock(rate=16000, noise_floor=.001)
             capture.window.return_value.__enter__ = Mock(return_value=capture)
             capture.window.return_value.__exit__ = Mock(return_value=False)
             capture.read.side_effect = [(np.full((480, 1), level), False)
                                         for level in [.5] * count + [0] * 30]
             with patch("audio.microphone.wav.write"):
-                record_audio(capture=capture, on_speech=callback,
+                record_audio(capture=capture, on_speech=callback, interruption_seconds=threshold,
+                             on_sustained=sustained,
                              min_record_seconds=.03, end_silence_seconds=.12)
             self.assertEqual(callback.call_count, expected)
+            self.assertEqual(sustained.call_count, int(count == 45))
 
     def test_unfinished_favorite_waits_and_is_not_submitted_alone(self):
         respond = Mock()

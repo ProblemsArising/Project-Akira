@@ -39,6 +39,10 @@ const state = {
 };
 
 const COPY = {
+  waiting: ["Waiting for more…", "Finish your sentence now."],
+  hearing: ["Hearing you", "Recording your voice."],
+  collecting: ["Listening", "You can add another phrase."],
+  interrupted: ["Interrupted", "The previous reply stopped."],
   idle: ["Ready", "Waiting for your next message."],
   listening: ["Listening", "Talk normally. Akira is waiting for your voice."],
   transcribing: ["Transcribing", "Turning the recorded audio into text."],
@@ -320,13 +324,18 @@ function handleEvent(event) {
       setConnection(true, "Connected");
       state.reconnectDelay = 1000;
       state.listening = Boolean(data.status && data.status.is_listening);
-      restoreIdle();
+      if (data.status?.voice_state) setStage(data.status.voice_state);
+      else restoreIdle();
+      break;
+    case "voice.state":
+      setStage(data.state);
       break;
     case "connection.pong":
       break;
     case "status.snapshot":
       state.listening = Boolean(data.is_listening);
-      restoreIdle();
+      if (data.voice_state) setStage(data.voice_state);
+      else restoreIdle();
       break;
     case "listening.changed":
       state.listening = Boolean(data.is_listening);
@@ -404,7 +413,8 @@ function handleEvent(event) {
       if (expressionPlayer) expressionPlayer.cancel();
       if (visemePlayer) visemePlayer.stop();
       if (audioVisemePlayer) audioVisemePlayer.stop();
-      setStage("error", data.error || "Akira could not complete that reply.");
+      if (event.type === "chat.interrupted") setStage("interrupted");
+      else setStage("error", data.error || "Akira could not complete that reply.");
       break;
     case "personality.changed":
       if (data.name) elements.modeText.textContent = data.name;

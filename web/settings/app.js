@@ -62,6 +62,10 @@
     "audio.input_device": { label: "Input device", description: "Leave empty for the Windows default. Friendly selectors arrive later.", nullable: true, numericNullable: true, advanced: true },
     "audio.output_device": { label: "Output device", description: "Leave empty for the Windows default.", nullable: true, numericNullable: true, advanced: true },
     "audio.duplex": { label: "Listen during replies", description: "Use headphones. Speaking while Akira thinks or talks interrupts her reply." },
+    "audio.continuation_seconds": { label: "Unfinished sentence pause", description: "Extra seconds to continue an unfinished voice request.", min: 0.5, max: 12, step: 0.1 },
+    "audio.interruption_seconds": { label: "Speech needed to interrupt", description: "Minimum voice activity in seconds. Say “stop” or “wait” to interrupt briefly. Other speech needs several words.", min: 0.08, max: 2, step: 0.01 },
+    "audio.merge_seconds": { label: "Rapid speech pause", description: "Extra seconds to join another phrase. Zero disables rapid merging.", min: 0, max: 2, step: 0.05 },
+    "audio.backchannels": { label: "Short acknowledgments", description: "Answer brief voice checks locally when Listen during replies is on." },
     "audio.end_silence_seconds": { label: "Stop after silence", description: "Seconds of silence before a sentence is submitted.", min: 0.05, max: 30, step: 0.05 },
     "audio.pre_roll_seconds": { label: "Speech pre-roll", description: "Keeps audio immediately before speech detection.", min: 0, max: 10, step: 0.05 },
     "audio.start_threshold_multiplier": { label: "Start sensitivity", description: "Lower starts recording more easily.", min: 0.1, max: 100, step: 0.1 },
@@ -268,6 +272,8 @@
   function parseControl(entry) {
     const { control, original, meta } = entry;
     if (typeof original === "boolean") return control.checked;
+    // Preserve embedded newlines in untouched model stop sequences.
+    if (Array.isArray(original) && control.value === original.join("\n")) return original;
     if (Array.isArray(original)) return control.value.split("\n").map((item) => item.trim()).filter(Boolean);
     if (original === null) {
       const text = control.value.trim();
@@ -278,7 +284,8 @@
     if (typeof original === "number") {
       const number = Number(control.value);
       if (!Number.isFinite(number)) throw new Error(`${meta.label} must be a number.`);
-      return Number.isInteger(original) ? Math.trunc(number) : number;
+      // JSON loses the distinction between 2 and 2.0. Validate types on the server.
+      return number;
     }
     if (meta.options && typeof original === "number") return Number(control.value);
     return control.value;

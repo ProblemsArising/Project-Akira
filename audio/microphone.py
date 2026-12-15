@@ -160,9 +160,13 @@ def record_audio(
     capture: ContinuousCapture | None = None,
     previews: PartialTranscripts | None = None,
     on_speech=None,
+    confirm_speech=None,
+    on_sustained=None,
     on_onset=None,
     continuation=False,
+    recent_seconds=0,
     reply_active=None,
+    interruption_seconds: float = .24,
     stop_event: threading.Event | None = None,
     input_device: int | str | None = None,
     sample_rate: int = SAMPLE_RATE,
@@ -204,10 +208,11 @@ def record_audio(
     speech_started = False
     voiced_frames = 0
     notified = False
+    voiced_samples = 0
     speech_start_time = None
     last_speech_time = None
 
-    source = capture.window(continuation=continuation) if capture else sd.InputStream(
+    source = capture.window(continuation=continuation, recent_seconds=recent_seconds) if capture else sd.InputStream(
         device=input_device,
         samplerate=stream_sample_rate,
         channels=channels,
@@ -282,17 +287,23 @@ def record_audio(
             if volume >= end_threshold:
                 last_speech_time = now
                 voiced_frames += 1
+                voiced_samples += len(frame)
             else:
                 voiced_frames = max(0, voiced_frames - 1)
-            if on_speech and not notified and voiced_frames * frame_size >= .24 * stream_sample_rate:
+            if on_speech and not notified and voiced_frames * frame_size >= interruption_seconds * stream_sample_rate:
                 notified = True
                 on_speech()
+            if notified and on_sustained and voiced_samples >= 1.2 * stream_sample_rate:
+                on_sustained()
+                on_sustained = None
 
             # These values are guaranteed to be populated once speech starts.
             recording_duration = now - speech_start_time
             silence_duration = now - last_speech_time
             if previews and recording_duration < max_record_seconds:
-                previews.update(recorded_frames, stream_sample_rate, recording_duration, silence_duration)
+                checking = notified and confirm_speech and reply_active and reply_active()
+                previews.update(recorded_frames, stream_sample_rate, recording_duration,
+                                silence_duration, confirm=confirm_speech if checking else None)
 
             if (
                 recording_duration >= min_record_seconds
@@ -343,6 +354,7 @@ class MicrophoneRecorder:
         sample_rate: int = SAMPLE_RATE,
         channels: int = CHANNELS,
         frame_ms: int = FRAME_MS,
+        interruption_seconds: float = .24,
         pre_roll_seconds: float = PRE_ROLL_SECONDS,
         end_silence_seconds: float = END_SILENCE_SECONDS,
         min_record_seconds: float = MIN_RECORD_SECONDS,
@@ -358,6 +370,7 @@ class MicrophoneRecorder:
         self.sample_rate = int(sample_rate)
         self.channels = int(channels)
         self.frame_ms = int(frame_ms)
+        self.interruption_seconds = interruption_seconds
         self.pre_roll_seconds = float(pre_roll_seconds)
         self.end_silence_seconds = float(end_silence_seconds)
         self.min_record_seconds = float(min_record_seconds)
@@ -371,7 +384,10 @@ class MicrophoneRecorder:
         self._capture = None
         self.on_partial = None
         self.on_speech = None
+        self.confirm_speech = None
+        self.on_sustained = None
         self.on_onset = None
+        self.recent_seconds = None
         self.waiting_for_more = None
         self.reply_active = None
         self._previews = None
@@ -392,7 +408,7 @@ class MicrophoneRecorder:
         )
         self._capture = capture
         try:
-            if self.on_partial:
+            if self.on_partial or self.confirm_speech:
                 self._previews = PartialTranscripts(self.on_partial, self._stop_event)
             yield
         finally:
@@ -421,9 +437,13 @@ class MicrophoneRecorder:
             capture=self._capture,
             previews=self._previews,
             on_speech=self.on_speech,
+            confirm_speech=self.confirm_speech,
+            on_sustained=self.on_sustained,
             on_onset=self.on_onset,
+            recent_seconds=self.recent_seconds() if self.recent_seconds else 0,
             continuation=bool(self.waiting_for_more and self.waiting_for_more()),
             reply_active=self.reply_active,
+            interruption_seconds=self.interruption_seconds,
             stop_event=self._stop_event,
             input_device=self.input_device,
             sample_rate=self.sample_rate,

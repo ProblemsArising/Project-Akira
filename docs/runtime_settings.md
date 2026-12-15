@@ -80,6 +80,15 @@ used. Typed messages do not require Whisper. Local inference and voice conversio
 
 `audio.duplex` defaults to `false`. Enable [Listen during replies](listening_controls.md#listen-during-replies) with headphones for voice interruption and extra time to finish incomplete phrases.
 
+Save microphone settings and restart Akira before testing.
+
+| Setting | Default | Accepted values |
+| --- | --- | --- |
+| `audio.continuation_seconds` | 4 | 0.5–12 seconds to start finishing a thought |
+| `audio.interruption_seconds` | 0.24 | 0.08–2 seconds of activity before checking for recognized speech |
+| `audio.merge_seconds` | 0.35 | 0–2 seconds to add another phrase, zero disables rapid merging |
+| `audio.backchannels` | true | Enable or disable brief local acknowledgments |
+
 The `audio` section now controls the recording filename, requested sample rate,
 channels, VAD frame size, pre-roll, silence timeout, recording limits,
 calibration time, and start/stop thresholds. The selected microphone can still

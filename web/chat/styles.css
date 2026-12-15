@@ -606,8 +606,14 @@ textarea::placeholder {
     padding: 13px 16px;
   }
 
+  .status-area {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .activity-badge {
-    display: none;
+    padding: 0 7px;
+    font-size: 12px;
   }
 
   .chat-layout {
@@ -720,4 +726,40 @@ textarea::placeholder {
   border-radius: 6px;
   font-style: normal;
   font-weight: 600;
+}
+
+#interruptNotice {
+  margin: 0 1rem .5rem;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+@media (max-width: 1180px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  .header-actions {
+    display: contents;
+  }
+
+  .topnav {
+    order: 1;
+    width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 500px) {
+  .brand p, .status-badge.online #connectionText {
+    display: none;
+  }
+
+  .status-area {
+    flex: 1;
+  }
 }

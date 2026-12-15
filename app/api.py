@@ -308,6 +308,7 @@ class BackendRuntime:
             return {
                 "service_loaded": service is not None,
                 "is_running": False if service is None else service.is_running,
+                "voice_state": getattr(service, "voice_state", "listening" if service and service.is_listening else "idle"),
                 "is_listening": False if service is None else service.is_listening,
                 "conversation_id": (
                     None if service is None else service.current_conversation_id
@@ -362,6 +363,7 @@ class StatusResponse(StrictModel):
     service_loaded: bool
     is_running: bool
     is_listening: bool
+    voice_state: str = "idle"
     conversation_id: int | None
     event_clients: int
 
