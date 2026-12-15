@@ -2,6 +2,7 @@
   "use strict";
 
   const SECTION_META = {
+    proactive: { label: "Proactive Behavior", description: "Choose when Akira may start a conversation. Scheduling is not yet active. Direct chat remains available." },
     general: { label: "General", description: "Desktop behavior and window preferences." },
     llm: { label: "AI model", description: "Connection and generation behavior for the language model." },
     personality: { label: "Personality", description: "Legacy overrides. Use the Personality editor for presets." },
@@ -13,6 +14,21 @@
   };
 
   const FIELD_META = {
+    "proactive.enabled": { label: "Allow proactive messages", description: "Off by default. Enables local pause and resume commands." },
+    "proactive.frequency": { label: "Frequency", options: ["reserved", "relaxed", "balanced", "talkative", "custom"] },
+    "proactive.custom_minutes": { label: "Custom minimum gap (minutes)", min: 1, max: 1440, step: 1 },
+    "proactive.dnd": { label: "Do not disturb", description: "Pause until you turn this off." },
+    "proactive.manual_busy": { label: "Busy mode", description: "Suppress messages during calls, recordings or focused work. External calls are not detected automatically." },
+    "proactive.quiet_hours": { label: "Quiet hours", description: "Local time. Equal start and end times silence the entire day." },
+    "proactive.quiet_start": { label: "Quiet hours start", inputType: "time" },
+    "proactive.quiet_end": { label: "Quiet hours end", inputType: "time" },
+    "proactive.idle": { label: "Idle prompts", description: "Use periods of inactivity while present." },
+    "proactive.greetings": { label: "Return greetings", description: "Use transitions from away to present." },
+    "proactive.followups": { label: "Follow-ups", description: "Use scheduled conversation reminders." },
+    "proactive.memory": { label: "Use memories and opinions", description: "Allow approved personal context in openers." },
+    "proactive.applications": { label: "Application activity", description: "Allow local application start and end signals." },
+    "proactive.games": { label: "Game activity", description: "Allow local game start and end signals." },
+    "proactive.speech": { label: "Speak proactive messages", description: "Also requires Speak replies." },
     "general.launch_on_startup": { label: "Launch on startup", description: "Start Project Akira when Windows starts." },
     "general.open_avatar_window": { label: "Open avatar window", description: "Open the avatar automatically with the desktop app." },
     "general.avatar_always_on_top": { label: "Avatar always on top" },
@@ -256,6 +272,31 @@
         // This live control belongs on the Memory & Opinions page.
         if (section === "tts" && field === "speak_replies") continue;
         if (section === "memory" && field === "live_verification") continue;
+        if (section === "proactive" && field === "snooze_until") {
+          const control = document.createElement("input");
+          control.type = "hidden";
+          control.value = value;
+          controls.set("proactive.snooze_until", { control, original: value, meta: {} });
+          const panel = document.createElement("div");
+          panel.className = "full-width";
+          const summary = document.createElement("p");
+          summary.id = "proactiveSummary";
+          panel.appendChild(summary);
+          for (const [label, minutes] of [["Pause 20 min", 20], ["Pause 1 hour", 60], ["Resume", 0]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button ghost";
+            button.textContent = label;
+            button.onclick = () => {
+              control.value = minutes ? Math.floor(Date.now() / 1000) + minutes * 60 : 0;
+              if (!minutes) controls.get("proactive.dnd").control.checked = false;
+              updateDirtyState();
+            };
+            panel.appendChild(button);
+          }
+          common.appendChild(panel);
+          continue;
+        }
         const fieldMeta = metadataFor(section, field, value);
         renderField(section, field, value, fieldMeta.advanced ? advanced : common);
         if (fieldMeta.advanced) advancedTotal += 1;
@@ -310,7 +351,20 @@
     return changes;
   }
 
+  function showProactiveSummary() {
+    const summary = document.getElementById("proactiveSummary");
+    if (!summary) return;
+    const field = key => controls.get("proactive." + key).control;
+    const presets = { reserved: 60, relaxed: 30, balanced: 15, talkative: 5 };
+    const gap = presets[field("frequency").value] ?? field("custom_minutes").value;
+    const remaining = Math.ceil((Number(field("snooze_until").value) - Date.now()/1000)/60);
+    const paused = remaining > 0 ? " Snoozed for " + remaining + " more min." : "";
+    summary.textContent = "Minimum gap " + gap + " min across triggers, " + (gap * 2) + " min for repeats." + paused + " Save to apply changes.";
+  }
+  setInterval(showProactiveSummary, 15000);
+
   function updateDirtyState() {
+    showProactiveSummary();
     let dirty = false;
     try { dirty = Object.keys(collectChanges()).length > 0; } catch { dirty = true; }
     elements.saveButton.disabled = !dirty;
@@ -349,7 +403,7 @@
         "Settings saved",
         result.restart_required
           ? `${sections} updated. Restart Project Akira before testing these changes.`
-          : `${sections} updated. They will be used when Akira starts.`,
+          : `${sections} updated.`,
         result.restart_required ? "" : "success",
       );
     } catch (error) {

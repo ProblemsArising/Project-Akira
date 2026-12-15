@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from config.settings import PROACTIVE_GAPS
 from typing import Any, Mapping
 
 
@@ -19,6 +21,7 @@ _EDITABLE_SECTIONS = {
     "rvc",
     "avatar",
     "memory",
+    "proactive",
 }
 
 _NULLABLE_TYPES: dict[tuple[str, str], tuple[type, ...]] = {
@@ -28,6 +31,7 @@ _NULLABLE_TYPES: dict[tuple[str, str], tuple[type, ...]] = {
 }
 
 _ENUMS: dict[tuple[str, str], set[str]] = {
+    ("proactive", "frequency"): set(PROACTIVE_GAPS) | {"custom"},
     ("llm", "backend"): {"llama_cpp", "lm_studio", "openai_compatible"},
     ("llm", "reasoning_mode"): {"off", "auto", "low", "medium", "high", "on"},
     ("stt", "device"): {"auto", "cpu", "cuda"},
@@ -56,6 +60,8 @@ _RANGES: dict[tuple[str, str], tuple[float | None, float | None]] = {
     ("llm", "llama_cpp_threads"): (-1, 512),
     ("llm", "llama_cpp_startup_timeout_seconds"): (1.0, 600.0),
     ("stt", "beam_size"): (1, 50),
+    ("proactive", "custom_minutes"): (1, 1440),
+    ("proactive", "snooze_until"): (0, 4102444800),
     ("audio", "sample_rate"): (8000, 384000),
     ("audio", "channels"): (1, 8),
     ("audio", "continuation_seconds"): (0.5, 12.0),
@@ -165,6 +171,9 @@ def _normalize_value(section: str, field: str, value: Any, current: Any) -> Any:
                 f"{section}.{field} must be at most {maximum}."
             )
 
+    if section == "proactive" and field in {"quiet_start", "quiet_end"}:
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", normalized):
+            raise SettingsValidationError("Quiet hours require local time in HH:MM format.")
     return normalized
 
 

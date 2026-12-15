@@ -38,3 +38,43 @@ The policy cannot verify factual claims in generated prose.
 
 Run the deterministic checks with
 `python -m unittest discover -s tests -p test_proactive.py -v`.
+
+## Phase 2 controls
+
+Open **Settings → Proactive Behavior** and save changes to apply them immediately.
+Fresh installs and upgrades default to off. This phase adds controls and policy
+checks only. No spontaneous generation, activity collection or scheduler runs.
+
+The minimum gaps in minutes are Reserved 60, Relaxed 30, Balanced 15,
+Talkative 5 and Custom 1–1440. Repeating the same trigger requires twice
+the global gap. Changes recalculate both deadlines from successful deliveries.
+One unanswered message pauses further initiative until the user engages again.
+Cooldown and unanswered state are session-local until #213.
+
+Quiet hours use local wall time, including across midnight and both occurrences
+of a repeated hour. Equal times cover the entire day. DND stays on until
+cleared. A snooze uses elapsed time and survives restart. **Resume** clears DND
+and snooze when saved. Quiet hours and manual busy mode remain independent.
+
+With proactive behavior enabled, type or say “Give me 20 minutes”, “Stay quiet
+until I ask” or “Resume proactive messages”. These shortcuts are local to
+desktop chat and voice. Use numeric minutes or hours, up to one day. Reload
+an open Settings page after a chat command. The v0.8 “stop” command still
+affects only the current reply.
+
+### Integration and limitations
+
+Use the shared controls object in app/proactive_controls.py. Supply a fresh
+Activity, BusySignals and local datetime for evaluation and again at delivery.
+The caller must supply the conversation revision and independently validate
+neutral-topic eligibility. Use the cancellation event obtained after evaluation.
+Discard pending work on cancellation. The publish callback must synchronously
+commit one local message and return success. Never run generation or playback
+under the controls lock. Recheck audio permission before starting speech.
+
+Manual busy mode suppresses all unsolicited delivery. Call, recording and focus
+flags are inputs to the policy. There is no automatic detection of third-party
+apps in this phase. Unknown signals block delivery. No other application's
+audio, screen or window contents are inspected. Game and application trigger
+permissions default off. Proactive speech requires both the proactive audio
+permission and Speak replies. Direct chat remains available during suppression.

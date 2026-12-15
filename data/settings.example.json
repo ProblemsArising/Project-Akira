@@ -183,6 +183,24 @@
     "send_tracker_positions": false,
     "skip_eye_bones": true
   },
+  "proactive": {
+    "enabled": false,
+    "frequency": "balanced",
+    "custom_minutes": 15,
+    "dnd": false,
+    "snooze_until": 0,
+    "manual_busy": false,
+    "quiet_hours": true,
+    "quiet_start": "22:00",
+    "quiet_end": "08:00",
+    "idle": true,
+    "greetings": true,
+    "followups": true,
+    "memory": true,
+    "applications": false,
+    "games": false,
+    "speech": true
+  },
   "memory": {
     "file": "data/memories.db",
     "max_turns": 300,

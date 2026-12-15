@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from math import isfinite
 from typing import Iterable
@@ -53,6 +53,8 @@ class Snapshot:
     neutral_allowed: bool = False
     # Increment when direct input arrives or the conversation changes.
     revision: int = 0
+    trigger_deadlines: dict[str, float] = field(default_factory=dict)
+    unanswered: bool = False
 
 
 class Action(str, Enum):
@@ -135,12 +137,14 @@ def decide(candidates: Iterable[Opportunity], state: Snapshot) -> list[Decision]
             decision = result(Action.DISCARD, "missing_evidence")
         elif item.topic is None and state.neutral_allowed is not True:
             decision = result(Action.DISCARD, "neutral_denied")
+        elif state.unanswered:
+            decision = result(Action.DISCARD, "unanswered")
         elif item.due > now:
             decision = defer("not_due", item.due)
         elif status in {Availability.ENGAGED, Availability.AWAY, Availability.BUSY}:
             decision = defer(reason, now + 30)
-        elif state.cooldown_until > now:
-            decision = defer("cooldown", state.cooldown_until)
+        elif max(state.cooldown_until, state.trigger_deadlines.get(item.trigger, 0)) > now:
+            decision = defer("cooldown", max(state.cooldown_until, state.trigger_deadlines.get(item.trigger, 0)))
         elif state.model_ready is not True:
             decision = result(Action.DISCARD, "model_unavailable")
         elif selected:

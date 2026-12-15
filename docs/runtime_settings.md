@@ -130,3 +130,7 @@ The default SQLite file is `data/memories.db`. The following defaults apply to t
 | `embedding_port` | 1234 | Port on 127.0.0.1 |
 
 See [memory and prompt preview](memory.md) for migration, filtering, review and export.
+
+## Proactive behavior
+
+See [Phase 2 controls](proactive_policy.md#phase-2-controls) for permissions, local quiet hours, snooze commands and frequency presets. Automatic initiation is still in development.

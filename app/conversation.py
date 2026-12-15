@@ -14,7 +14,7 @@ real application starts.
 from __future__ import annotations
 
 from ai.verification import verifier
-from app import voice_report
+from app import voice_report, proactive_controls
 from app.voice_pipeline import VoicePipeline
 from app.response_policy import Action, Decision, decide
 from app.turns import Turns, InterruptedTurn, checkpoint, current_job, has_words, interruption_intent, missing_favorite, phrase
@@ -167,6 +167,7 @@ class ConversationService:
         load_conversation_context: ConversationContextLoader | None = None,
         reset_conversation_context: ConversationContextResetter | None = None,
     ) -> None:
+        self._desktop_controls = False
         self._recorder = recorder
         self._report = voice_report.active
         if self._report is not None:
@@ -327,6 +328,7 @@ class ConversationService:
             microphone.on_partial = lambda text: service._emit_event(
                 "voice.transcription.partial", {"text": text}
             )
+        service._desktop_controls = True
         service._bind_speaker_events(speaker)
         return service
 
@@ -583,6 +585,8 @@ class ConversationService:
         if not normalized_text:
             return None
 
+        if self._desktop_controls:
+            proactive_controls.controls.engage()
         with self._turn_lock, self._turns.job(self._duplex and self.is_listening):
             if source == "voice" and self._duplex and self._pipeline:
                 if self.stop_requested:
@@ -605,7 +609,11 @@ class ConversationService:
                     self._on_user_text(normalized_text)
 
                 checkpoint()
-                if _decision and _decision.reply:
+                local_reply = proactive_controls.command(normalized_text) if self._desktop_controls else None
+                if local_reply:
+                    reply = local_reply
+                    self._emit_event("settings.updated", {"changed_sections": ["proactive"]})
+                elif _decision and _decision.reply:
                     reply = _decision.reply
                 else:
                     reply = str(self._responder(normalized_text)).strip()

@@ -91,6 +91,7 @@ from app.voice_models import (
 )
 from app.discord_api import register_discord_routes
 from app.discord_settings import get_discord_settings_controller
+from app.proactive_controls import controls
 from config.settings import get_settings, reset_settings, update_settings
 from config.settings_validation import SettingsValidationError, validate_settings_changes
 
@@ -3028,7 +3029,10 @@ def create_app(
                 raise HTTPException(status_code=503, detail=str(error)) from error
 
         try:
-            updated = update_settings(normalized)
+            with controls.lock:
+                updated = update_settings(normalized)
+                if "proactive" in normalized or "tts" in normalized:
+                    controls.invalidate()
         except Exception:
             if startup_requested:
                 try:
@@ -3048,7 +3052,7 @@ def create_app(
             cleanup = retire_llm_runtime_contexts()
 
         live_only = all(
-            (section, field) in {("memory", "live_verification"), ("tts", "speak_replies")}
+            section == "proactive" or (section, field) in {("memory", "live_verification"), ("tts", "speak_replies")}
             for section, fields in normalized.items() for field in fields
         )
         restart_required = active_runtime.service_loaded and not live_only
@@ -3096,7 +3100,9 @@ def create_app(
             raise HTTPException(status_code=503, detail=str(error)) from error
 
         try:
-            defaults = reset_settings()
+            with controls.lock:
+                defaults = reset_settings()
+                controls.invalidate()
             from ai.verification import verifier
             verifier.invalidate()
         except Exception:
@@ -3117,6 +3123,7 @@ def create_app(
             "rvc",
             "avatar",
             "memory",
+            "proactive",
         ]
         restart_required = active_runtime.service_loaded
         active_runtime.events.publish(
