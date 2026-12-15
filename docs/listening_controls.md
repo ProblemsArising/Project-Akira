@@ -66,6 +66,23 @@ Try 0.5 seconds for a faster response. Background voices and recognition
 errors that match the rules can still interrupt. An early interruption cannot
 be undone if the final transcript is rejected.
 
+### Stopping a reply without sending a message
+
+During generation or playback, say “stop”, “wait” or “hold on” alone.
+Akira cancels the current reply and keeps listening. The command does
+not create a new chat turn. “Pause” also cancels the reply and does not
+save a playback position. “Wait, explain that again” sends the full request.
+
+Under **Settings → Microphone**, edit **Silence commands** and **Interruption
+phrases** one phrase per line. A silence command alone stops the reply.
+An interruption phrase such as “Hey Akira” requests a response. Both lists
+also match the opening words of longer requests. Matching ignores case and
+punctuation. Remove every line to disable a list. Ordinary speech can still
+interrupt using the word count and **Sustained speech** setting. Save and
+restart after changing these controls. Idle speech and typed chat are unaffected.
+
+See [desktop voice diagnostics](voice_diagnostics.md) to measure interruption delays.
+
 ### Pauses and rapid phrases
 
 After transcription, Akira checks the English wording and punctuation.

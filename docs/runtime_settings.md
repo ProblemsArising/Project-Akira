@@ -86,6 +86,9 @@ Save microphone settings and restart Akira before testing.
 | --- | --- | --- |
 | `audio.continuation_seconds` | 4 | 0.5–12 seconds to start finishing a thought |
 | `audio.interruption_seconds` | 0.24 | 0.08–2 seconds of activity before checking for recognized speech |
+| `audio.sustained_seconds` | 1.2 | 0.5–5 seconds of voiced audio for the two-word threshold |
+| `audio.silence_commands` | Includes stop and wait | Up to 40 phrases of 1–80 characters each, one per line |
+| `audio.interruption_prefixes` | Akira, hey Akira, excuse me | Up to 40 phrases of 1–80 characters each, one per line |
 | `audio.merge_seconds` | 0.35 | 0–2 seconds to add another phrase, zero disables rapid merging |
 | `audio.backchannels` | true | Enable or disable brief local acknowledgments |
 

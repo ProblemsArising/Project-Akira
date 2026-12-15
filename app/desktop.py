@@ -946,6 +946,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="warning",
         choices=["critical", "error", "warning", "info", "debug", "trace"],
     )
+    parser.add_argument("--voice-report", type=Path, metavar="NEW_FILE",
+                        help="Write local timing and resource statistics on exit to a new JSON file.")
     return parser
 
 
@@ -997,7 +999,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     try:
-        return application.run()
+        from app.voice_report import session
+        with session(arguments.voice_report):
+            return application.run()
     except DesktopLaunchError as error:
         print(f"Project Akira could not start: {error}")
         return 1

@@ -73,6 +73,8 @@ class DuplexTests(unittest.TestCase):
 
     def test_noise_during_playback_leaves_room_for_real_interruption(self):
         playing = threading.Event()
+        commands = []
+        received = threading.Event()
         clips = iter(["story", "cough", "empty", "punctuation", "misheard", "command"])
         transcribe = Mock(side_effect=["Tell a story", "[coughing]", "", "...", "So.", "Stop"])
         respond = Mock(return_value="Reply")
@@ -80,7 +82,8 @@ class DuplexTests(unittest.TestCase):
         def record():
             clip = next(clips, None)
             if clip is None:
-                service._stop_event.wait(2)
+                self.assertTrue(received.wait(2))
+                service.request_stop()
             elif clip != "story":
                 self.assertTrue(playing.wait(2))
                 self.assertFalse(service._turns.active.is_set())
@@ -97,11 +100,13 @@ class DuplexTests(unittest.TestCase):
         service = ConversationService(
             recorder=record, transcriber=transcribe, responder=respond, speaker=speak,
             duplex=True, on_reply=None,
-            on_result=lambda result: service.request_stop() if result.user_text == "Stop" else None,
+            on_event=lambda name, data: commands.append(data) if name == "voice.command" else None,
+            on_result=lambda result: received.set(),
         )
         service.run_voice_loop()
         self.assertEqual(transcribe.call_count, 6)
-        self.assertEqual([call.args[0] for call in respond.call_args_list], ["Tell a story", "Stop"])
+        respond.assert_called_once_with("Tell a story")
+        self.assertEqual(commands, [{"action": "silence"}])
 
     def test_early_confirmation_is_scoped_to_original_reply(self):
         service = ConversationService(recorder=Mock(), transcriber=Mock(),

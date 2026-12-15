@@ -60,6 +60,7 @@ _RANGES: dict[tuple[str, str], tuple[float | None, float | None]] = {
     ("audio", "channels"): (1, 8),
     ("audio", "continuation_seconds"): (0.5, 12.0),
     ("audio", "interruption_seconds"): (0.08, 2.0),
+    ("audio", "sustained_seconds"): (0.5, 5.0),
     ("audio", "merge_seconds"): (0.0, 2.0),
     ("audio", "frame_ms"): (10, 100),
     ("audio", "pre_roll_seconds"): (0.0, 10.0),
@@ -137,6 +138,13 @@ def _normalize_value(section: str, field: str, value: Any, current: Any) -> Any:
         raise SettingsValidationError(
             f"{section}.{field} has unsupported type {_type_name(current)}."
         )
+
+    if path in {("audio", "silence_commands"), ("audio", "interruption_prefixes")}:
+        if len(normalized) > 40 or any(
+            len(item) > 80 or not any(c.isalnum() for c in item) for item in normalized
+        ):
+            raise SettingsValidationError(f"{field} accepts up to 40 phrases of 1–80 characters containing words.")
+        normalized = list(dict.fromkeys(" ".join(item.split()) for item in normalized))
 
     allowed_values = _ENUMS.get(path)
     if allowed_values is not None and normalized not in allowed_values:
