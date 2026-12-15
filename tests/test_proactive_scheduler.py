@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from ai.verification import Verification
 from app.proactive import Activity, Opportunity, Snapshot
-from app.proactive_controls import BusySignals, Controls
+from app.proactive_controls import BusySignals, Controls, quiet
 from app.proactive_scheduler import Scheduler
 from config.settings import AppSettings
 
@@ -23,7 +23,7 @@ class SchedulerTests(unittest.TestCase):
         config = patch("app.proactive_controls.get_settings", return_value=self.settings)
         config.start()
         self.addCleanup(config.stop)
-        self.now = 10000
+        self.now = 1_800_000_000
         self.arbiter = Verification()
         self.item = Opportunity("one", "idle", self.now, self.now + 120)
         self.generate = Mock(return_value="Hello")
@@ -45,6 +45,21 @@ class SchedulerTests(unittest.TestCase):
         with scheduler.condition:
             scheduler.bind(self.snapshot, self.generate, self.publish)
             scheduler._step()
+
+    def test_scheduler_uses_aware_local_time_for_active_snoozes(self):
+        # In UTC-05 this instant was Dec 31, 1969. A naive local timestamp
+        # can fail in the Windows C runtime even though Unix time is positive.
+        self.now = 10000
+        self.settings.proactive.snooze_until = 9999
+        self.scheduler.submit(Opportunity("early", "idle", self.now, self.now + 120))
+        with patch("app.proactive_controls.quiet", wraps=quiet) as check:
+            self.step(self.scheduler)
+        self.assertEqual(check.call_count, 2)
+        for call in check.call_args_list:
+            local = call.args[1]
+            self.assertIsNotNone(local.utcoffset())
+            self.assertEqual(local.timestamp(), self.now)
+        self.publish.assert_called_once()
 
     def test_worker_lifecycle_and_coalescing(self):
         s = self.scheduler

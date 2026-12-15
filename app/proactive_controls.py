@@ -25,7 +25,7 @@ class BusySignals:
 
 
 def quiet(settings, local: datetime):
-    if settings.dnd is not False or settings.snooze_until > local.timestamp():
+    if settings.dnd is not False or (settings.snooze_until > 0 and settings.snooze_until > local.timestamp()):
         return True
     if settings.quiet_hours is False:
         return False

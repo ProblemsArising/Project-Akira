@@ -8,7 +8,7 @@ import os
 import threading
 import time
 from dataclasses import asdict, replace
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -216,7 +216,7 @@ class Scheduler:
                 return
             snapshot, generate, publish = self.adapters
             state, signals = snapshot(now)
-            results = self.policy.evaluate(items, state, signals, datetime.fromtimestamp(now))
+            results = self.policy.evaluate(items, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone())
             winner = None
             for result in results:
                 item = result.candidate
@@ -244,7 +244,7 @@ class Scheduler:
                         return
                     now = self.clock()
                     state, signals = snapshot(now)
-                    if self.policy.deliver(winner, state, signals, datetime.fromtimestamp(now), reply, publish):
+                    if self.policy.deliver(winner, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone(), reply, publish):
                         self._save()
         finally:
             with self.condition:
