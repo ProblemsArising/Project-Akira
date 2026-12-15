@@ -40,6 +40,7 @@ class Verification:
         self.generation = 0
         self.pending = self.active = self.timer = None
         self.foreground = 0
+        self.proactive = None
         self.pause_until = 0.0
         self.last_start = float("-inf")
         self.state = "unavailable"
@@ -49,6 +50,8 @@ class Verification:
 
     def invalidate(self):
         with self.lock:
+            if self.proactive is not None:
+                self.proactive.set()
             self.generation += 1
             self.pending = None
             if self.timer:
@@ -73,6 +76,22 @@ class Verification:
                 self.foreground -= 1
                 self._arm()
 
+    @contextmanager
+    def reserve_proactive(self, cancel):
+        """Never displace a foreground request or an outstanding memory check."""
+        with self.lock:
+            available = not (self.foreground or self.pending or self.active or
+                             self.proactive or cancel.is_set() or monotonic() < self.pause_until)
+            if available:
+                self.proactive = cancel
+        try:
+            yield available
+        finally:
+            if available:
+                with self.lock:
+                    self.proactive = None
+                    self._arm()
+
     def available(self, ready):
         with self.lock:
             if ready and self.last_error:
@@ -95,7 +114,7 @@ class Verification:
             self._arm()
 
     def _arm(self):
-        if self.foreground or not self.pending or self.timer:
+        if self.proactive or self.foreground or not self.pending or self.timer:
             return
         delay = max(self.idle, self.last_start + self.cooldown - monotonic())
         self.timer = Timer(delay, self._run, args=(self.generation,))
