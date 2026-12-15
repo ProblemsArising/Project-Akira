@@ -216,7 +216,9 @@ class RuntimeSettingsTests(unittest.TestCase):
 
         self.assertEqual(result, "Hello there")
         factory.assert_called_once_with("small", device="cpu", compute_type="int8")
-        model.transcribe.assert_called_once_with("speech.wav", beam_size=3, language="en")
+        model.transcribe.assert_called_once_with(
+            "speech.wav", beam_size=3, language="en", vad_filter=True, vad_parameters=mock.ANY
+        )
 
     def test_memory_path_and_limits_come_from_settings(self) -> None:
         from ai import memory

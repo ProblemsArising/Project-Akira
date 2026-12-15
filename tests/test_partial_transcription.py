@@ -118,6 +118,20 @@ class PartialTests(unittest.TestCase):
         self.assertEqual(draft.kwargs["language"], "en")
         self.assertEqual(final.kwargs["beam_size"], settings.stt.beam_size)
 
+    def test_inhale_cannot_submit_okay_but_spoken_okay_is_allowed(self):
+        settings = AppSettings()
+        settings.stt.device = "cpu"
+        factory = Mock()
+        stt = WhisperTranscriber(settings, model_factory=factory)
+        for duration, expected in ((0, ""), (.35, "Okay.")):
+            factory.return_value.transcribe.return_value = (
+                [SimpleNamespace(text="Okay.")], SimpleNamespace(duration_after_vad=duration))
+            self.assertEqual(stt.preview(np.zeros(16000)), expected)
+            self.assertEqual(stt.transcribe("input.wav"), expected)
+        for call in factory.return_value.transcribe.call_args_list:
+            self.assertTrue(call.kwargs["vad_filter"])
+            self.assertEqual(call.kwargs["vad_parameters"]["threshold"], .6)
+
     def test_numeric_hallucinations_filtered_in_both_passes(self):
         settings = AppSettings()
         settings.stt.device = "cpu"

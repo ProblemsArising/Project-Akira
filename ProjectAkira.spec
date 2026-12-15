@@ -45,6 +45,8 @@ datas = [
 ]
 datas += optional_collect(collect_data_files, "webview")
 datas += optional_collect(copy_metadata, "pywebview")
+# Required by the speech detector on both final and preview passes.
+datas += collect_data_files("faster_whisper", includes=["assets/*.onnx"])
 datas += optional_collect(copy_metadata, "faster-whisper")
 datas += optional_collect(copy_metadata, "ctranslate2")
 
@@ -75,6 +77,7 @@ binaries = []
 for package in (
     "ctranslate2",
     "av",
+    "onnxruntime",
 
     # Native libraries used by the optional in-process RVC runtime.
     "torchaudio",

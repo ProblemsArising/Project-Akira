@@ -190,3 +190,12 @@ and restart. Leave it blank for automatic recognition. Whisper previews and
 final transcripts skip long repeated decimal loops and repeated measurement
 lists with low language confidence. A skipped final transcript does not
 generate a chat turn. Repeat the phrase if needed.
+
+## Sharp breaths and background noise
+
+A sharp inhale can still trigger the microphone's recording indicator.
+Faster-Whisper now checks both previews and final recordings with its bundled
+local Silero speech detector. If no speech remains, Akira ignores the clip,
+including during interruptions and rapid follow-ups. Spoken “okay” remains
+valid. Very quiet or short speech may be missed, and speech-like sounds
+can still pass the detector. This filter does not remove background voices.
