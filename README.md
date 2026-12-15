@@ -10,7 +10,7 @@
 Akira combines a FastAPI backend, browser-based interface, native desktop windows, local speech transcription, text-to-speech, managed llama.cpp inference, and optional Discord and VMC integration in one application.
 
 > [!NOTE]
-> [v0.7.1 — Live Model Verification](docs/release_0.7.1.md) uses your existing local model to suggest memories and opinions for review. It is enabled by default. You can turn it off in **Memory & Opinions**. Back up your data directory before upgrading.
+> [v0.8.0 — Natural Conversation](docs/release_0.8.0.md) adds optional listening during replies. Wear headphones and enable **Settings → Microphone → Listen during replies** to try spoken interruptions. Back up your data before upgrading.
 
 ## Highlights
 
@@ -79,7 +79,7 @@ Akira combines a FastAPI backend, browser-based interface, native desktop window
 Download the Windows installer and its matching `.sha256` file from [GitHub Releases](https://github.com/ProblemsArising/Project-Akira/releases/latest). See [checksum verification](docs/windows_installer.md#verify-a-download) before running the installer.
 
 ```text
-ProjectAkira-Setup-0.7.1.exe
+ProjectAkira-Setup-0.8.0.exe
 ```
 
 Run the installer and launch **Project Akira** from the Start menu or the optional desktop shortcut. The installer is per-user and does not require administrator privileges.
@@ -276,7 +276,7 @@ python -m unittest discover -s tests -p test_conversation.py -v
 
 ## Build the Windows application
 
-Install the release build dependencies. The v0.7 Windows package includes the RVC runtime, so keep pip at 24.0 while resolving the pinned Fairseq stack:
+Install the release build dependencies. The v0.8 Windows package includes the RVC runtime, so keep pip at 24.0 while resolving the pinned Fairseq stack:
 
 ```powershell
 python -m pip install pip==24.0
@@ -286,13 +286,13 @@ python -m pip install -r requirements-build.txt
 Create a diagnostic build with a visible console:
 
 ```powershell
-python build_windows.py --version 0.7.1 --console
+python build_windows.py --version 0.8.0 --console
 ```
 
 Create the normal windowed build:
 
 ```powershell
-python build_windows.py --version 0.7.1
+python build_windows.py --version 0.8.0
 ```
 
 The PyInstaller distribution is written to:
@@ -306,19 +306,19 @@ dist\ProjectAkira
 Install Inno Setup 7, then run:
 
 ```powershell
-python build_installer.py --version 0.7.1
+python build_installer.py --version 0.8.0
 ```
 
 The installer is written to:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.7.1.exe
+dist\installer\ProjectAkira-Setup-0.8.0.exe
 ```
 
 To package an already tested PyInstaller distribution:
 
 ```powershell
-python build_installer.py --version 0.7.1 --skip-app-build
+python build_installer.py --version 0.8.0 --skip-app-build
 ```
 
 ## Documentation
@@ -374,7 +374,7 @@ Project-Akira/
 | v0.6 | Built-in voice conversion | Complete |
 | v0.7 | Companion Core | Complete |
 | v0.7.1 | Live model verification | Complete |
-| v0.8 | Natural conversation | In review |
+| v0.8 | Natural conversation | Complete |
 | v0.9 | Proactive companion | Planned |
 | v0.10 | Minecraft integration | Planned |
 

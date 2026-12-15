@@ -13,7 +13,7 @@ a normal Windows uninstaller, and can launch Project Akira when setup finishes.
 
 ## Install the compiler
 
-Install Inno Setup 7 for the v0.7.1 build.
+Install Inno Setup 7 for the v0.8.0 build.
 
 ```powershell
 winget install --id JRSoftware.InnoSetup.7 -e -s winget -i
@@ -23,12 +23,12 @@ Restart PowerShell after installation if `ISCC.exe` is not detected immediately.
 
 ## Build the installer
 
-From the repository root and the normal Python 3.10 virtual environment, install the full v0.7 release dependencies first. Pip 24.0 is required while resolving the legacy Fairseq/OmegaConf metadata used by internal RVC:
+From the repository root and the normal Python 3.10 virtual environment, install the full v0.8 release dependencies first. Pip 24.0 is required while resolving the legacy Fairseq/OmegaConf metadata used by internal RVC:
 
 ```powershell
 python -m pip install pip==24.0
 python -m pip install -r requirements-build.txt
-python build_installer.py --version 0.7.1
+python build_installer.py --version 0.8.0
 ```
 
 The script:
@@ -39,7 +39,7 @@ The script:
 4. Produces a single distributable installer:
 
 ```text
-dist\installer\ProjectAkira-Setup-0.7.1.exe
+dist\installer\ProjectAkira-Setup-0.8.0.exe
 ```
 
 The build remains unsigned until a Windows code-signing certificate is added.
@@ -50,29 +50,29 @@ Windows SmartScreen or antivirus reputation warnings are therefore possible.
 Reuse a PyInstaller build that was already manually tested:
 
 ```powershell
-python build_installer.py --version 0.7.1 --skip-app-build
+python build_installer.py --version 0.8.0 --skip-app-build
 ```
 
 Create a diagnostic installer containing the console build:
 
 ```powershell
-python build_installer.py --version 0.7.1 --console
+python build_installer.py --version 0.8.0 --console
 ```
 
 Point to a nonstandard compiler location:
 
 ```powershell
-python build_installer.py --version 0.7.1 --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
+python build_installer.py --version 0.8.0 --iscc "C:\Program Files\Inno Setup 7\ISCC.exe"
 ```
 
 `INNO_SETUP_COMPILER` may also contain the full path to `ISCC.exe`.
 
 ## Verify a download
 
-Download both files from the [v0.7.1 release](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.7.1). In the download folder, compare the installer against the checksum file and the digest printed in the release notes.
+Download both files from the [v0.8.0 release](https://github.com/ProblemsArising/Project-Akira/releases/tag/v0.8.0). In the download folder, compare the installer against the checksum file and the digest printed in the release notes.
 
 ```powershell
-$file = "ProjectAkira-Setup-0.7.1.exe"
+$file = "ProjectAkira-Setup-0.8.0.exe"
 $actual = (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
 if ($actual -ne $expected) { throw "Checksum mismatch. Do not install." }
@@ -81,21 +81,21 @@ $actual
 
 ## Prepare local release files
 
-From the repository root, verify the version and commit in `BUILD_INFO.json` before uploading. Generate the checksum from the final installer. Rebuilding can change the hash.
+From the repository root, verify the version and commit in `BUILD_INFO.json` before uploading. The builder checks the app version and bundled Silero model, then writes a matching .exe.sha256 file. Rebuilding can change the hash. Verify both files before uploading.
 
 ```powershell
 Get-Content .\dist\ProjectAkira\BUILD_INFO.json
 git rev-parse --short HEAD
-$file = Get-Item .\dist\installer\ProjectAkira-Setup-0.7.1.exe -ErrorAction Stop
+$file = Get-Item .\dist\installer\ProjectAkira-Setup-0.8.0.exe -ErrorAction Stop
 $hash = (Get-FileHash $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
-"$hash  $($file.Name)" | Set-Content "$($file.FullName).sha256" -Encoding ASCII
+if ((Get-Content "$($file.FullName).sha256" -ErrorAction Stop) -ne "$hash  $($file.Name)") { throw "Checksum mismatch" }
 ```
 
 ## Manual release test
 
 Back up the entire data folder while Akira is closed. Test upgrades on a copy. Check that legacy memories appear in Memory & Opinions, review a suggestion, and compare a draft with the last request in Prompt preview. See the [migration guide](memory.md#upgrade-and-backup).
 
-Test the generated installer on Windows in this order.
+Run the [voice checks](release_0.8.0.md#quick-check) on the installed app at step 4. Test the generated installer on Windows in this order.
 
 1. Install without changing the default folder.
 2. Confirm the Start-menu shortcut launches Project Akira.
@@ -120,7 +120,7 @@ when a complete reset is desired.
 Inno Setup also supports unattended installation:
 
 ```powershell
-.\ProjectAkira-Setup-0.7.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+.\ProjectAkira-Setup-0.8.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 The application is not automatically launched after a silent install.
