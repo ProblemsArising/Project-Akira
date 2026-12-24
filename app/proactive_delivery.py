@@ -101,7 +101,7 @@ def repeated(reply, recent):
 
 def choose(item, cid, history, persona, personalized):
     recent = history.recent_openers()
-    used = {key for key, _ in recent}
+    used = {key for key, _ in recent}.union(history.feedback()["avoided"])
     if item.trigger == "followup":
         prefix = f"followup:{cid}:"
         suffix = item.key.removeprefix(prefix)
@@ -144,7 +144,7 @@ class Delivery:
                 self.policy.invalidate()
 
         self.service.add_event_listener(changed)
-        scheduler.bind_local(self.snapshot, self.prompt, self.publish, self.play)
+        scheduler.bind_local(self.snapshot, self.prompt, self.publish, self.play, self.history.log_decision)
 
     def snapshot(self, now):
         service = self.service
@@ -163,7 +163,8 @@ class Delivery:
         ready = bool(cid and self.history and getattr(backend, "_answered_locally", False))
         # External app monitoring is opt-in for triggers only. Manual busy mode
         # is applied separately by Controls.
-        return Snapshot(now, activity, model_ready=ready, neutral_allowed=True,
+        less = self.history.feedback()["less"] if ready else False
+        return Snapshot(now, activity, model_ready=ready, neutral_allowed=True, less_often=less,
                         revision=cid or 0), BusySignals(False, False, False)
 
     def prompt(self, item):
@@ -217,6 +218,11 @@ class Delivery:
                 self.backend._lock.release()
             self.payload = dict(reply=reply, conversation_id=self.cid, turn_id=turn,
                                 source="proactive", will_speak=speak)
+            try:
+                self.history.log_decision(self.item.trigger, "delivered", self.policy.last_check.reason,
+                                          turn_id=turn, context=self.topic.owner, audio=speak)
+            except (sqlite3.Error, OSError):
+                logging.warning("Could not record proactive delivery.")
             service._emit_event("chat.proactive", self.payload)
             return True
         except (KeyError, OSError, sqlite3.Error, ValueError):

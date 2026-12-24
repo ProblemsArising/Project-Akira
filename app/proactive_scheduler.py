@@ -37,20 +37,20 @@ class Scheduler:
         self.monitor = None
         self.next_sample = 0
 
-    def bind_local(self, snapshot, build_prompt, publish, after=None):
+    def bind_local(self, snapshot, build_prompt, publish, after=None, observe=None):
         """Connect the topic and delivery adapters without starting an LLM."""
         def generate(item, cancel):
             from ai.llm import generate_opener
             prompt = build_prompt(item)
             return generate_opener(prompt, cancel) if prompt else None
 
-        self.bind(snapshot, generate, publish, after)
+        self.bind(snapshot, generate, publish, after, observe)
 
-    def bind(self, snapshot, generate, publish, after=None):
+    def bind(self, snapshot, generate, publish, after=None, observe=None):
         """Snapshot returns (Snapshot, BusySignals). Generation must honor cancel."""
         with self.condition:
             self.policy.invalidate()
-            self.adapters = snapshot, generate, publish, after
+            self.adapters = snapshot, generate, publish, after, observe
             self.condition.notify_all()
 
     def _pause(self):
@@ -254,13 +254,23 @@ class Scheduler:
                 return
             if not items or not self.enabled or self.failed or not self.adapters:
                 return
-            snapshot, generate, publish, after = self.adapters
+            snapshot, generate, publish, after, observe = self.adapters
+
+            def record(decision, result, reason=None):
+                if observe:
+                    try:
+                        observe(decision.candidate.trigger, result, reason or decision.reason)
+                    except Exception:
+                        logging.warning("Could not record proactive decision.")
+
             state, signals = snapshot(now)
             results = self.policy.evaluate(items, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone())
             winner = None
             for result in results:
                 item = result.candidate
                 self.queue.pop(item.key)
+                if result.action != Action.SEND:
+                    record(result, result.action.value)
                 if result.action == Action.DEFER:
                     self.queue[item.key] = replace(item, due=result.retry_at)
                 elif result.action == Action.SEND:
@@ -274,20 +284,26 @@ class Scheduler:
         try:
             with self.arbiter.reserve_proactive(cancel) as granted:
                 if not granted:
+                    record(winner, "discard", "model_busy")
                     return
                 try:
                     reply = generate(winner.candidate, cancel)
                 except Exception:
+                    record(winner, "discard", "generation_failed")
                     logging.warning("Proactive generation skipped.")
                     return
                 with self.condition:
                     if cancel.is_set() or not self.enabled or self.failed:
+                        record(winner, "discard", "cancelled")
                         return
                     now = self.clock()
                     state, signals = snapshot(now)
                     if self.policy.deliver(winner, state, signals, datetime.fromtimestamp(now, timezone.utc).astimezone(), reply, publish):
                         playback = self.policy.cancel
                         self._save()
+                    else:
+                        check = self.policy.last_check
+                        record(check, "discard", "publication_skipped" if check.action == Action.SEND else check.reason)
             if playback is not None and after:
                 try:
                     after(playback)

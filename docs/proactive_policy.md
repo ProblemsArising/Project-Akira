@@ -205,3 +205,42 @@ switch keeps the text. Interrupting playback leaves the complete text visible.
 4. After the cooldown, enable both speech switches and duplex listening.
    Try another topic. Say “stop” during playback and check that speech stops
    while the text remains. The same trigger needs twice the minimum gap.
+
+## Phase 6 feedback and activity
+
+Open **Chat → Activity** to review up to 200 local decision records, newest
+first. Choose a trigger to filter the list. Repeated skips with the same
+trigger, result and reason share a count and show the latest time. This log
+covers evaluated opportunities. It does not record every sensor check or
+period when monitoring was paused.
+
+Select **Why?** on a delivery or **Why this? · Feedback** below a message
+started by Akira. The explanation uses the original decision, including its
+time, trigger permission, reason, context category and speech status. It
+makes no model request. Confirmed reminders are labeled separately from
+general topics, saved favorites and approved opinions. Diagnostics store no
+message text, prompts, application names or audio. A removed memory leaves
+only the category. After pruning or clearing the log, explanations become
+unavailable and feedback is still accessible from Chat.
+
+Each opener accepts one response. Selecting a new response replaces its
+previous one. **Undo feedback** removes that message's response.
+
+- **Helpful** restores the configured minimum gap.
+- **Less often** doubles that gap up to one day. Repeated votes never stack.
+  The same trigger still waits twice the resulting gap.
+- **Avoid this topic** excludes its topic ID across chats while any matching
+  exclusion remains. A reminder ID applies only to that particular reminder.
+- **Dismiss** closes the review and records a dismissal. This does not count
+  as a reply or lift the unanswered hold.
+
+The most recent remaining Helpful or Less often response sets the pace.
+Turn off **Settings → Proactive Behavior → Adapt frequency to feedback** to
+ignore pace feedback. Topic exclusions still apply. Feedback never shortens
+your configured minimum or overrides quiet hours or permissions.
+
+**Clear activity** removes only diagnostics. **Reset feedback** removes all
+feedback and exclusions. Neither clears chat history, DND or cooldown state.
+Deleting a conversation removes its linked feedback and delivery records.
+Suppression counts have no conversation reference. A failed diagnostic write
+can leave a gap in the log and does not cause another delivery.

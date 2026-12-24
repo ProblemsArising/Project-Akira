@@ -763,3 +763,18 @@ textarea::placeholder {
     flex: 1;
   }
 }
+
+#initiativePanel {
+  width: min(590px, 94vw);
+  background: var(--panel-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-large);
+  color: var(--text);
+  padding: 24px;
+}
+#initiativePanel::backdrop { background: #070410bb; }
+#initiativePanel form { float: right; }
+#initiativeBody { clear: both; color: var(--muted); line-height: 1.5; }
+#initiativeBody section { max-height: 43vh; overflow: auto; }
+#initiativeBody select { background: var(--panel-soft); color: var(--text); padding: 8px; }
+#initiativeBody button, .message-content > button { margin: 6px 10px 6px 0; font-size: 13px; }

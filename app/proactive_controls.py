@@ -61,6 +61,8 @@ class Controls:
         self.input_revision = state.revision
         cfg = get_settings().proactive
         gap = 60 * PROACTIVE_GAPS.get(cfg.frequency, cfg.custom_minutes)
+        if cfg.adapt_frequency and state.less_often:
+            gap = min(86400, gap * 2)
         permitted = {key for key, flag in (
             ("idle", cfg.idle), ("return", cfg.greetings), ("followup", cfg.followups),
             ("application", cfg.applications), ("game", cfg.games),
@@ -83,6 +85,7 @@ class Controls:
         """Publish synchronously to local chat only. Count successful commits once."""
         with self.lock:
             result = recheck(previous, self._snapshot(state, signals, local), reply)
+            self.last_check = result
             if result.action != Action.SEND:
                 return False
             cfg = get_settings()

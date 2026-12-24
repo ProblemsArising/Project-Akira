@@ -249,6 +249,7 @@ class ProactiveSettings:
     dnd: bool = False
     snooze_until: int = 0
     manual_busy: bool = False
+    adapt_frequency: bool = True
     quiet_hours: bool = True
     quiet_start: str = "22:00"
     quiet_end: str = "08:00"
