@@ -15,6 +15,7 @@
 
   const FIELD_META = {
     "proactive.enabled": { label: "Allow proactive messages", description: "Off by default. Enables local pause and resume commands." },
+    "proactive.adapt_frequency": { label: "Adapt frequency to feedback", description: "Less often doubles the minimum gap up to one day. Helpful restores the configured gap. Topic exclusions always apply." },
     "proactive.frequency": { label: "Frequency", options: ["reserved", "relaxed", "balanced", "talkative", "custom"] },
     "proactive.custom_minutes": { label: "Custom minimum gap (minutes)", min: 1, max: 1440, step: 1 },
     "proactive.dnd": { label: "Do not disturb", description: "Pause until you turn this off." },

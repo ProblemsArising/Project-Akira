@@ -343,6 +343,11 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ProactiveFeedback(StrictModel):
+    turn_id: int | None = Field(default=None, ge=1)
+    action: Literal["helpful", "less", "avoid", "dismiss", "undo", "reset"]
+
+
 class ManageMemoryRequest(StrictModel):
     token: str = Field(min_length=64, max_length=64)
     action: Literal["forget", "restore", "delete"]
@@ -1563,6 +1568,30 @@ def create_app(
             **asdict(result),
             conversation_id=active_runtime.service.current_conversation_id,
         )
+
+    @application.get("/api/proactive/decisions", tags=["history"])
+    def proactive_decisions(turn_id: int | None = Query(None, ge=1),
+                            runtime: BackendRuntime = Depends(_get_runtime)):
+        history = runtime.history
+        info = history.feedback(turn_id)
+        return dict(entries=history.decisions(turn_id), action=info["action"],
+                    adapted=info["less"] and get_settings().proactive.adapt_frequency)
+
+    @application.delete("/api/proactive/decisions", tags=["history"])
+    def clear_proactive_decisions(runtime: BackendRuntime = Depends(_get_runtime)):
+        runtime.history.clear_decisions()
+        return {"cleared": True}
+
+    @application.post("/api/proactive/feedback", tags=["history"])
+    def proactive_feedback(payload: ProactiveFeedback, runtime: BackendRuntime = Depends(_get_runtime)):
+        history = runtime.history
+        with controls.lock:
+            try:
+                history.feedback(payload.turn_id, payload.action)
+            except KeyError:
+                raise HTTPException(status_code=404, detail="Proactive message unavailable.")
+            controls.invalidate()
+        return {"saved": True}
 
     @application.post(
         "/api/conversations",

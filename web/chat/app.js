@@ -107,6 +107,108 @@
     return payload;
   }
 
+  const panel = document.getElementById("initiativePanel");
+  const body = document.getElementById("initiativeBody");
+  const permissions = { idle: "Idle prompts", return: "Return greetings", game: "Game activity",
+    application: "Application activity", followup: "Follow-ups" };
+  const origins = { neutral: "Model-selected general topic", user_preference: "Saved preference",
+    user_fact: "Saved favorite", akira_opinion: "Approved Akira opinion", "user request": "Confirmed reminder" };
+  let panelRevision = 0;
+
+  function node(tag, text, parent = body) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+
+  function actionButton(parent, label, run) {
+    const button = node("button", label, parent);
+    button.className = "secondary-button";
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await run(); }
+      catch (error) { node("p", error.message); }
+      finally { button.disabled = false; }
+    };
+    return button;
+  }
+
+  function opener(text, id) {
+    const article = createMessage("assistant", text, "proactive");
+    actionButton(article.querySelector(".message-content"), "Why this? · Feedback", () => activity(id));
+  }
+
+  async function activity(id) {
+    const revision = ++panelRevision;
+    if (!panel.open) panel.showModal();
+    body.textContent = "Loading…";
+    const data = await apiRequest("/api/proactive/decisions" + (id ? "?turn_id=" + id : ""));
+    if (revision !== panelRevision) return;
+    body.replaceChildren();
+    const save = async action => {
+      await apiRequest("/api/proactive/feedback", { method: "POST",
+        body: JSON.stringify({action, turn_id: id}) });
+      if (action === "dismiss") panel.close();
+      else await activity(id);
+    };
+    if (id) {
+      const row = data.entries[0];
+      if (!row) node("p", "The original decision is no longer available.");
+      else {
+        node("h3", origins[row.context] || "Conversation starter");
+        node("p", new Date(row.stamp).toLocaleString() + " · " + permissions[row.trigger_type] +
+          " enabled · " + row.reason.replaceAll("_", " "));
+        node("p", row.spoken ? "Spoken" : row.audio ? "Speech permitted, playback incomplete" : "Text only");
+      }
+      node("p", "Choose one response. The latest Helpful or Less often sets the pace when adaptation is enabled.");
+      for (const [key, label, detail] of [
+        ["helpful", "Helpful", "Restore your configured gap."],
+        ["less", "Less often", "Double the gap, up to one day."],
+        ["avoid", "Avoid this topic", "Exclude this topic across chats while this feedback exists."],
+        ["dismiss", "Dismiss", "Close this review without changing the pace directly."],
+      ]) {
+        const line = node("div", "");
+        actionButton(line, (data.action === key ? "✓ " : "") + label, () => save(key));
+        node("span", detail, line);
+      }
+      if (data.action) actionButton(body, "Undo feedback", () => save("undo"));
+      return;
+    }
+    node("p", "Last 200 decisions. Repeated skips are grouped. " +
+      (data.adapted ? "Longer gap active." : "Configured gap active."));
+    const filter = node("select", "");
+    filter.setAttribute("aria-label", "Filter by trigger");
+    const list = node("section", "");
+    for (const [value, label] of Object.entries({all: "All triggers", ...permissions})) {
+      node("option", label, filter).value = value;
+    }
+    filter.onchange = () => {
+      list.replaceChildren();
+      for (const row of data.entries) {
+        if (filter.value !== "all" && filter.value !== row.trigger_type) continue;
+        const line = node("p", new Date(row.stamp).toLocaleString() + " · " +
+          permissions[row.trigger_type] + " · " + row.result + " · " +
+          row.reason.replaceAll("_", " ") + (row.count > 1 ? " × " + row.count : ""), list);
+        if (row.turn_id) actionButton(line, "Why?", () => activity(row.turn_id));
+      }
+      if (!list.childElementCount) node("p", "No recorded decisions.", list);
+    };
+    filter.onchange();
+    actionButton(body, "Clear activity", async () => {
+      if (!confirm("Clear diagnostics only? Chats, feedback and quiet settings will stay.")) return;
+      await apiRequest("/api/proactive/decisions", {method:"DELETE"});
+      await activity();
+    });
+    actionButton(body, "Reset feedback", async () => {
+      if (confirm("Remove all feedback and topic exclusions?")) await save("reset");
+    });
+  }
+
+  document.getElementById("initiative").onclick = () => activity().catch(error => {
+    body.textContent = error.message;
+  });
+
   function scrollToBottom() {
     window.requestAnimationFrame(() => {
       elements.messages.scrollTop = elements.messages.scrollHeight;
@@ -441,7 +543,7 @@
 
       case "chat.proactive":
         if (state.conversationId === Number(data.conversation_id)) {
-          createMessage("assistant", data.reply, "proactive");
+          opener(data.reply, data.turn_id);
         }
         break;
 
@@ -574,7 +676,8 @@
       clearMessages();
       for (const turn of turns) {
         if (turn.source !== "proactive") createMessage("user", turn.user_text, turn.source);
-        createMessage("assistant", turn.assistant_text, turn.source);
+        if (turn.source === "proactive") opener(turn.assistant_text, turn.id);
+        else createMessage("assistant", turn.assistant_text, turn.source);
       }
     } catch (error) {
       showError(`Unable to load current conversation: ${error.message}`);

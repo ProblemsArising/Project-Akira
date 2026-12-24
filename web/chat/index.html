@@ -56,6 +56,7 @@
               <span>Speak replies</span>
             </label>
 
+            <button id="initiative" class="secondary-button" type="button">Activity</button>
             <button id="newConversationButton" class="secondary-button" type="button">
               New chat
             </button>
@@ -113,6 +114,11 @@
     </main>
   </div>
 
+  <dialog id="initiativePanel" aria-labelledby="initiativeTitle">
+    <form method="dialog"><button class="secondary-button">Close</button></form>
+    <h2 id="initiativeTitle">Proactive activity</h2>
+    <div id="initiativeBody"></div>
+  </dialog>
   <template id="messageTemplate">
     <article class="message">
       <div class="message-avatar" aria-hidden="true"></div>

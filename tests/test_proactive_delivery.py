@@ -192,3 +192,25 @@ class DeliveryTests(unittest.TestCase):
             memory.add_fact("We watched a movie together")
             self.assertEqual({f["text"] for f in opener_facts()},
                              {"My favorite color is green", "My favorite animal is the fox"})
+
+    def test_simultaneous_decisions_do_not_mix_context(self):
+        self.cfg.tts.speak_replies = False
+        self.facts.append(dict(category="user_preference", text="My favorite game is Go", status="active"))
+        self.worker.submit(Opportunity("return", "return", 990, 1090, priority=-1))
+        turn, = self.run_item()
+        self.facts.clear()
+        log = self.db.decisions()
+        self.assertEqual([(r["trigger_type"], r["reason"]) for r in log],
+                         [("idle", "eligible"), ("return", "superseded")])
+        self.assertEqual(log[0]["turn_id"], turn.id)
+        self.assertEqual(log[0]["context"], "user_preference")
+        self.assertNotIn("favorite", str(log))
+        self.db.clear_decisions()
+        self.assertTrue(self.worker.policy.unanswered)
+        self.assertEqual(self.worker.policy.last, 1000)
+
+    def test_log_failure_does_not_retry_delivery(self):
+        with patch.object(self.db, "log_decision", side_effect=OSError):
+            self.assertEqual(len(self.run_item()), 1)
+        self.assertTrue(self.worker.policy.unanswered)
+        self.assertFalse(self.worker.queue)

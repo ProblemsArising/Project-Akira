@@ -55,6 +55,7 @@ class Snapshot:
     revision: int = 0
     trigger_deadlines: dict[str, float] = field(default_factory=dict)
     unanswered: bool = False
+    less_often: bool = False
 
 
 class Action(str, Enum):

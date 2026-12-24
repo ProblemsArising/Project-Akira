@@ -137,6 +137,19 @@ class ChatHistoryStore:
                     topic TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS proactive_feedback (
+                    id INTEGER PRIMARY KEY,
+                    turn_id INTEGER UNIQUE NOT NULL REFERENCES proactive_topics(turn_id) ON DELETE CASCADE,
+                    action TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS proactive_log (
+                    id INTEGER PRIMARY KEY,
+                    stamp TEXT NOT NULL, trigger_type TEXT NOT NULL,
+                    result TEXT NOT NULL, reason TEXT NOT NULL,
+                    context TEXT, audio INTEGER, count INTEGER NOT NULL DEFAULT 1,
+                    turn_id INTEGER UNIQUE REFERENCES turns(id) ON DELETE CASCADE
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_turns_conversation_id
                     ON turns(conversation_id, id);
 
@@ -161,6 +174,54 @@ class ChatHistoryStore:
                 (safe_title, now, now),
             )
             return int(cursor.lastrowid)
+
+    def feedback(self, turn_id=None, action=None):
+        with self._lock, self._connection() as db:
+            if action == "reset":
+                db.execute("DELETE FROM proactive_feedback")
+            elif action:
+                if not db.execute("SELECT 1 FROM proactive_topics WHERE turn_id=?", (turn_id,)).fetchone():
+                    raise KeyError(turn_id)
+                db.execute("DELETE FROM proactive_feedback WHERE turn_id=?", (turn_id,))
+                if action != "undo":
+                    db.execute("INSERT INTO proactive_feedback(turn_id,action) VALUES (?,?)",
+                               (turn_id, action))
+            row = db.execute("SELECT action FROM proactive_feedback WHERE turn_id=?", (turn_id,)).fetchone()
+            latest = db.execute("""SELECT action FROM proactive_feedback
+                WHERE action IN ('helpful','less') ORDER BY id DESC LIMIT 1""").fetchone()
+            avoided = [r[0] for r in db.execute("""SELECT DISTINCT topic FROM proactive_topics
+                JOIN proactive_feedback USING(turn_id) WHERE action='avoid'""")]
+            return dict(action=row[0] if row else None, less=bool(latest and latest[0] == "less"),
+                        avoided=avoided)
+
+    def log_decision(self, trigger, result, reason, *, turn_id=None, context=None, audio=None):
+        # Suppression counters retain their most recent timestamp. Only delivered
+        # messages carry a reference. Never persist opportunity keys or text.
+        with self._lock, self._connection() as db:
+            count = 1
+            if turn_id is None:
+                keys = (trigger, result, reason)
+                old = db.execute("""SELECT id,count FROM proactive_log WHERE
+                    trigger_type=? AND result=? AND reason=? AND turn_id IS NULL""", keys).fetchone()
+                if old:
+                    count += old["count"]
+                    db.execute("DELETE FROM proactive_log WHERE id=?", (old["id"],))
+            db.execute("""INSERT INTO proactive_log
+                (stamp,trigger_type,result,reason,context,audio,count,turn_id)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (_utc_now(), trigger, result, reason, context, audio, count, turn_id))
+            db.execute("""DELETE FROM proactive_log WHERE id IN
+                (SELECT id FROM proactive_log ORDER BY id DESC LIMIT -1 OFFSET 200)""")
+
+    def decisions(self, turn_id=None):
+        with self._lock, self._connection() as db:
+            return [dict(r) for r in db.execute("""SELECT l.*, t.spoken FROM proactive_log l
+                LEFT JOIN turns t ON t.id=l.turn_id WHERE ? IS NULL OR l.turn_id=?
+                ORDER BY l.id DESC""", (turn_id, turn_id))]
+
+    def clear_decisions(self):
+        with self._lock, self._connection() as db:
+            db.execute("DELETE FROM proactive_log")
 
     def recent_openers(self):
         with self._lock, self._connection() as db:
